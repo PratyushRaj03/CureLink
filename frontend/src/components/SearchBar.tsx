@@ -2,15 +2,17 @@ import { useState, useEffect, useCallback } from 'react';
 import { Search } from 'lucide-react';
 
 interface SearchBarProps {
+  initialQuery: string;
+  onEdit: () => void;
   onSearch: (query: string) => void;
   onSuggestionClick?: (query: string) => void;
 }
 
 const SUGGESTIONS = ['Dolo 650', 'Crocin', 'Azithral', 'Combiflam', 'Pan D', 'Montek LC'];
 
-export default function SearchBar({ onSearch, onSuggestionClick }: SearchBarProps) {
-  const [query, setQuery] = useState('');
-  const [showSuggestions, setShowSuggestions] = useState(true);
+export default function SearchBar({ onSearch, onSuggestionClick, initialQuery, onEdit }: SearchBarProps) {
+  const [query, setQuery] = useState(initialQuery);
+  const [showSuggestions, setShowSuggestions] = useState(!initialQuery);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -20,10 +22,11 @@ export default function SearchBar({ onSearch, onSuggestionClick }: SearchBarProp
   }, [query, onSearch]);
 
   const handleSuggestion = useCallback((name: string) => {
+    onEdit();
     setQuery(name);
     setShowSuggestions(false);
     if (onSuggestionClick) onSuggestionClick(name);
-  }, [onSuggestionClick]);
+  }, [onEdit, onSuggestionClick]);
 
   return (
     <div className="search-container">
@@ -34,6 +37,7 @@ export default function SearchBar({ onSearch, onSuggestionClick }: SearchBarProp
           placeholder="Search medicines — Dolo 650, Crocin, Azithral, Pan D..."
           value={query}
           onChange={(e) => {
+            onEdit();
             setQuery(e.target.value);
             setShowSuggestions(!e.target.value);
           }}

@@ -12,6 +12,22 @@ interface Props {
 
 export default function PrescriptionResults({ results, onSelectMedicine, userLat, userLng }: Props) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [confirmedIds, setConfirmedIds] = useState<Set<number>>(new Set());
+
+  const isConfirmed = (med: Medicine) =>
+    !med.requiresConfirmation || confirmedIds.has(med.id);
+
+  const actionableMedicines = results.matchedMedicines.filter(isConfirmed);
+
+  const toggleConfirmation = (med: Medicine) => {
+    if (expandedId === med.id) setExpandedId(null);
+    setConfirmedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(med.id)) next.delete(med.id);
+      else next.add(med.id);
+      return next;
+    });
+  };
   if (!results.matchedMedicines || results.matchedMedicines.length === 0) {
     return (
       <div className="glass-card prescription-results">
@@ -27,8 +43,9 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
     );
   }
 
-  const total = results.matchedMedicines.reduce((acc, curr) => acc + (curr.lowest_price || 0), 0);
-  const totalHighest = results.matchedMedicines.reduce((acc, curr) => acc + (curr.highest_price || curr.lowest_price || 0), 0);
+  const total = actionableMedicines.reduce((acc, curr) => acc + (curr.lowest_price || 0), 0);
+  const totalHighest = actionableMedicines.reduce((acc, curr) => acc + (curr.highest_price || curr.lowest_price || 0), 0);
+  const complete = actionableMedicines.length > 0 && actionableMedicines.every(med => med.lowest_price != null);
   const savings = totalHighest - total;
   const createSearchLink = (base: string, medicineName: string) =>
     `${base}${encodeURIComponent(medicineName)}`;
@@ -39,16 +56,34 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
     <div className="glass-card prescription-results fade-in-up">
       <h3><FileText size={20} /> Found {results.matchedMedicines.length} Medicines</h3>
       <p className="subtitle">
-        We matched these from your prescription. Prices shown are the lowest available.
+        Check each suggestion against your prescription before confirming.
       </p>
 
       <div>
         {results.matchedMedicines.map((med, idx) => (
           <div key={idx} className="prescription-med-item">
-            <div onClick={() => onSelectMedicine(med)} style={{ cursor: 'pointer' }}>
+            <div
+              onClick={() => {
+                if (isConfirmed(med)) onSelectMedicine(med);
+              }}
+              style={{ cursor: isConfirmed(med) ? 'pointer' : 'default' }}
+            >
               <div className="med-name">{med.name}</div>
               <div className="med-generic">{med.generic_name}</div>
               {med.brief_use && <div className="med-use">{med.brief_use}</div>}
+              {med.requiresConfirmation && (
+                <button
+                  type="button"
+                  className="compare-toggle-btn"
+                  style={{ width: 'auto', padding: '0.35rem 0.7rem', marginTop: '0.35rem' }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleConfirmation(med);
+                  }}
+                >
+                  {confirmedIds.has(med.id) ? 'Confirmed' : 'Confirm match'}
+                </button>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span className="med-price">
@@ -57,16 +92,23 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
               <button
                 className="compare-toggle-btn"
                 style={{ width: 'auto', padding: '0.35rem 0.7rem', marginTop: 0 }}
+                disabled={!isConfirmed(med)}
                 onClick={(e) => { e.stopPropagation(); setExpandedId(expandedId === med.id ? null : med.id); }}
               >
                 {expandedId === med.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                 {expandedId === med.id ? 'Hide' : 'Compare'}
               </button>
-              <button className="find-btn" onClick={() => onSelectMedicine(med)}>
+              <button
+                className="find-btn"
+                disabled={!isConfirmed(med)}
+                onClick={() => {
+                  if (isConfirmed(med)) onSelectMedicine(med);
+                }}
+              >
                 Find <ChevronRight size={12} />
               </button>
             </div>
-            {expandedId === med.id && (
+            {expandedId === med.id && isConfirmed(med) && (
               <ComparisonPanel medicine={med} userLat={userLat} userLng={userLng} />
             )}
           </div>
@@ -76,14 +118,14 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
       <div className="total-bar">
         <div>
           <div className="total-label">Estimated Best Total</div>
-          {savings > 0 && (
+          {complete && savings > 0 && (
             <div style={{ fontSize: '0.75rem', color: '#34d399', marginTop: '0.2rem' }}>
-              You save ₹{savings} vs. highest prices
+              You save ₹{savings.toFixed(2)} vs. highest prices
             </div>
           )}
         </div>
         <div className="total-amount">
-          <span className="currency">₹</span>{total}
+          <span className="currency">₹</span>{complete ? total.toFixed(2) : '—'}
         </div>
       </div>
 
@@ -97,7 +139,7 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
             <span>Drop</span>
             <span>Buy links</span>
           </div>
-          {results.matchedMedicines.map((med) => {
+          {actionableMedicines.map((med) => {
             const lowest = med.lowest_price ?? 0;
             const highest = med.highest_price ?? med.lowest_price ?? 0;
             const dropPct = highest > 0 ? Math.round(((highest - lowest) / highest) * 100) : 0;

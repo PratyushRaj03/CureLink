@@ -1,5 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import { applyMigrations } from './migrations';
+import { normalizeExistingMedicines } from './normalize';
 
 const dbPath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
@@ -14,7 +16,13 @@ const ensureColumn = (table: string, column: string, definition: string) => {
   }
 };
 
-export const setupDB = () => {
+const initialize = db.transaction(() => {
+  if (db.pragma('quick_check', { simple: true }) !== 'ok' ||
+      Number(db.pragma('user_version', { simple: true })) > 4) {
+    throw new Error('Invalid or unsupported database');
+  }
+  const existing = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").get();
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -56,10 +64,24 @@ export const setupDB = () => {
     );
   `);
 
+  ensureColumn('medicines', 'generic_name', 'TEXT');
+  ensureColumn('medicines', 'manufacturer', 'TEXT');
+  ensureColumn('medicines', 'category', 'TEXT');
+  ensureColumn('pharmacies', 'phone', 'TEXT');
+  ensureColumn('pharmacies', 'type', 'TEXT');
+  ensureColumn('pharmacies', 'rating', 'REAL');
+  ensureColumn('pharmacies', 'open_hours', 'TEXT');
+  ensureColumn('medicines', 'description', 'TEXT');
+  ensureColumn('medicines', 'side_effects', 'TEXT');
   ensureColumn('inventory', 'availability_state', "TEXT NOT NULL DEFAULT 'unknown'");
   ensureColumn('inventory', 'source_type', "TEXT NOT NULL DEFAULT 'unknown'");
   ensureColumn('inventory', 'verified_at', 'DATETIME');
   ensureColumn('inventory', 'price_verified_at', 'DATETIME');
+
+  applyMigrations(db);
+  db.prepare('SELECT id, name, address, lat, lng FROM pharmacies LIMIT 0').all();
+  db.prepare('SELECT pharmacy_id, medicine_id, price, in_stock FROM inventory LIMIT 0').all();
+  if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid database references');
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_medicines_name ON medicines(name);
@@ -72,13 +94,13 @@ export const setupDB = () => {
     INSERT OR IGNORE INTO schema_migrations (version, description)
     VALUES (1, 'Add persistent schema and demo inventory provenance')
   `).run();
-  db.pragma('user_version = 1');
 
   const existingMedicineCount = db.prepare(
     'SELECT COUNT(*) AS count FROM medicines'
   ).get() as { count: number };
 
-  if (existingMedicineCount.count > 0) {
+  if (existing || existingMedicineCount.count > 0) {
+    normalizeExistingMedicines(db);
     console.log('Existing database preserved.');
     return;
   }
@@ -341,14 +363,18 @@ export const setupDB = () => {
   }
 
   console.log("Comprehensive Indian medicine data inserted successfully.");
-};
+  normalizeExistingMedicines(db);
+});
+
+export const setupDB = () => initialize.immediate();
 
 // Initialize the database unconditionally at module load so that when `api.ts` evaluates
 // its statically prepared statements, the tables guarantee to exist on fresh deployments.
 try {
   setupDB();
 } catch (error) {
-  console.error("Failed to initialize database tables:", error);
+  db.close();
+  throw error;
 }
 
 export default db;

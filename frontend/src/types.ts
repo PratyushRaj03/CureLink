@@ -12,6 +12,9 @@ export interface Medicine {
   available_pharmacies: number;
   total_pharmacies?: number;
   savings_percent?: number;
+  matchStatus?: 'exact' | 'tentative' | 'incomplete';
+  matchConfidence?: number;
+  requiresConfirmation?: boolean;
 }
 
 export interface Pharmacy {
@@ -23,10 +26,19 @@ export interface Pharmacy {
   phone?: string;
   type?: string;
   price?: number;
+  medicine_id?: number;
+  product_name?: string;
+  unit_price?: number | null;
+  package_unit?: string;
   in_stock?: number;
   distance: number;
   rating?: number;
   open_hours?: string;
+  source_type?: 'demo' | 'verified' | 'unknown';
+  verification_state?: 'verified' | 'simulated' | 'unknown';
+  verified_at?: string | null;
+  price_verified_at?: string | null;
+  source_timestamp?: string | null;
 }
 
 export interface OnlinePlatformLink {
@@ -37,10 +49,16 @@ export interface OnlinePlatformLink {
 export interface PrescriptionAnalysis {
   extractedText: string;
   matchedMedicines: Medicine[];
+  unmatchedEntries?: string[];
 }
 
 export interface ApiResults<T> {
   results?: T[];
+  pagination?: {
+    limit: number;
+    offset: number;
+    total: number;
+  };
 }
 
 export interface MedicinePriceComparisonResponse {

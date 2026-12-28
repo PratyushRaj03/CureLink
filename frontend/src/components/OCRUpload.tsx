@@ -1,17 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { UploadCloud, FileCheck } from 'lucide-react';
 import type { PrescriptionAnalysis } from '../types';
 import { buildApiUrl } from '../api';
 
 interface Props {
+  onStart: () => void;
   onResults: (results: PrescriptionAnalysis) => void;
 }
 
-export default function OCRUpload({ onResults }: Props) {
+export default function OCRUpload({ onResults, onStart }: Props) {
   const [isHovering, setIsHovering] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
 
   const MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024;
 
@@ -22,6 +26,12 @@ export default function OCRUpload({ onResults }: Props) {
 
   const handleFileUpload = async (file: File) => {
     if (!file) return;
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    onStart();
+    setFileName(null);
+    setLoading(false);
     setUploadError(null);
 
     if (!isSupportedFile(file)) {
@@ -44,18 +54,20 @@ export default function OCRUpload({ onResults }: Props) {
       const res = await fetch(buildApiUrl('/api/prescriptions/upload'), {
         method: 'POST',
         body: formData,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(70000)]),
       });
       if (!res.ok) {
         const errorPayload = await res.json().catch(() => ({ error: 'Upload failed' }));
         throw new Error(errorPayload.error || 'Upload failed');
       }
       const data = (await res.json()) as PrescriptionAnalysis;
-      onResults(data);
+      if (!Array.isArray(data.matchedMedicines)) throw new Error('Invalid prescription response');
+      if (!controller.signal.aborted) onResults(data);
     } catch (err) {
-      console.error(err);
+      if (controller.signal.aborted) return;
       setUploadError(err instanceof Error ? err.message : 'Error uploading prescription.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -90,7 +102,10 @@ export default function OCRUpload({ onResults }: Props) {
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
           hidden
-          onChange={(e) => e.target.files && handleFileUpload(e.target.files[0])}
+          onChange={(e) => {
+            if (e.target.files?.length) handleFileUpload(e.target.files[0]);
+            e.target.value = '';
+          }}
         />
 
         {loading ? (

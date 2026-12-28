@@ -9,7 +9,8 @@
 🎉 **Frontend Live Demo:** [https://curelink-med-main.vercel.app](https://curelink-med-main.vercel.app)  
 ⚙️ **Backend API Status:** [https://curelink-backend-2soa.onrender.com](https://curelink-backend-2soa.onrender.com)
 
-CureLink is a comprehensive, production-grade Web Application designed to revolutionize medical access in India. Built with a premium "Tech-Medical" interface, it offers patients seamless prescription parsing, interactive spatial mapping for nearby pharmacies, and advanced real-time price comparisons for medicines to ensure cost-efficiency.
+CureLink is a development prototype for medicine search, prescription review and local offer comparison. The bundled pharmacy inventory is simulated. A fresh installation shows no verified prices. See [Phase 2 operations and limits](docs/PHASE2.md) and [test evidence](docs/TESTING.md).
+
 
 ## ✨ Key Features
 
@@ -36,26 +37,26 @@ CureLink is a comprehensive, production-grade Web Application designed to revolu
 ## 📦 Getting Started
 
 ### Prerequisites
-Make sure you have [Node.js](https://nodejs.org/) installed along with `npm` (Node Package Manager).
+Use Node.js 22.20.0 and npm as tested. Install Chrome for browser tests.
 
 ### 1. Installation
 
 Clone this repository to your local machine:
 ```bash
-git clone https://github.com/rohitraj1106/curelink-med-main.git
-cd curelink-med-main
+git clone https://github.com/PratyushRaj03/CureLink.git
+cd CureLink
 ```
 
 Install backend dependencies:
 ```bash
 cd backend
-npm install
+npm ci
 ```
 
 Install frontend dependencies:
 ```bash
 cd ../frontend
-npm install
+npm ci
 ```
 
 ### 2. Environment Variables
@@ -64,7 +65,7 @@ In the `backend` folder, duplicate `.env.example` as `.env`:
 ```bash
 cp .env.example .env
 ```
-Ensure your ports or cache TTLs are correctly defined inside `.env`.
+Set the backend port, database path and browser origins in `backend/.env`. Copy `frontend/.env.example` to `frontend/.env` for a custom API URL. Run the following commands from the project root in separate terminals.
 
 ### 3. Running the Platform
 
@@ -89,7 +90,7 @@ npm run dev
 ## 📂 Architecture Overview
 
 ```yaml
-curelink-med-main/
+CureLink/
 ├── backend/
 │   ├── db/
 │   │   ├── importCSV.ts    # 250K+ row Medicine data enrichment tool

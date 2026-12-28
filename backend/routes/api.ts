@@ -1,13 +1,32 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
-import Tesseract from 'tesseract.js';
-const pdfParse = require('pdf-parse');
+
 import db from '../db/setup';
+import {
+  validateGeoQuery,
+  validateMedicineId,
+  validateOptionalGeoQuery,
+  validateSearchQuery,
+} from '../middleware/validation';
+import {
+  createBoundedRateLimiter,
+  createUploadConcurrencyLimiter,
+} from '../middleware/requestControls';
+import { validateFileSignature } from '../middleware/uploadValidation';
+import {
+  downgradeAmbiguousMatches,
+  getNormalizedText,
+  normalizePrescriptionText,
+  rankMedicineMatch,
+  toTokenSet,
+} from '../services/prescriptionMatcher';
+import { capacity, recognizePrescription } from '../services/ocrWorker';
 
 const router = Router();
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
+    fields: 0, files: 1, parts: 2,
     fileSize: 12 * 1024 * 1024,
   },
   fileFilter: (_req, file, callback) => {
@@ -17,36 +36,11 @@ const upload = multer({
   },
 });
 
-const validateFileSignature = (file: Express.Multer.File) => {
-  const buffer = file.buffer;
-  const jpeg = buffer.length >= 3 &&
-    buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-  const png = buffer.length >= 8 &&
-    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const webp = buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-  const pdf = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
-  return jpeg || png || webp || pdf;
-};
-
-const uploadAttempts = new Map<string, { count: number; resetAt: number }>();
-const uploadRateLimit = (req: Request, res: Response, next: NextFunction) => {
-  const key = req.ip || 'unknown';
-  const now = Date.now();
-  const entry = uploadAttempts.get(key);
-  if (!entry || entry.resetAt <= now) {
-    uploadAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
-    next();
-    return;
-  }
-  if (entry.count >= 10) {
-    res.status(429).json({ error: 'Too many upload attempts. Please try again later.' });
-    return;
-  }
-  entry.count += 1;
-  next();
-};
+const uploadRateLimit = createBoundedRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+});
+const uploadConcurrencyLimit = createUploadConcurrencyLimiter(capacity);
 
 const MEDICINE_BRIEF_USES: Record<string, string> = {
   'dolo 650': 'Fever and mild to moderate body pain relief.',
@@ -187,10 +181,13 @@ const buildOnlinePlatformLinks = (medicineName: string) => {
   ];
 };
 
-const rawTtl = Number(process.env.PRICE_COMPARISON_CACHE_TTL_MS);
-const PRICE_COMPARISON_CACHE_TTL_MS = Number.isFinite(rawTtl) && rawTtl > 0
-  ? rawTtl
-  : 5 * 60 * 1000;
+const rawOfferMaxAge = Number(process.env.PRICE_OFFER_MAX_AGE_MS);
+const PRICE_OFFER_MAX_AGE_MS = Number.isFinite(rawOfferMaxAge) && rawOfferMaxAge > 0
+  ? rawOfferMaxAge
+  : 24 * 60 * 60 * 1000;
+
+const getOfferCutoff = () =>
+  new Date(Date.now() - PRICE_OFFER_MAX_AGE_MS).toISOString();
 
 type PriceComparisonPayload = {
   medicine: {
@@ -204,240 +201,6 @@ type PriceComparisonPayload = {
   };
   localPrices: unknown[];
   onlinePlatforms: { name: string; url: string }[];
-};
-
-const priceComparisonCache = new Map<string, {
-  expiresAt: number;
-  payload: PriceComparisonPayload;
-}>();
-
-const getPriceComparisonCacheKey = (
-  medicineId: number,
-  lat: number | null,
-  lng: number | null
-) => {
-  const latKey = lat === null ? 'na' : lat.toFixed(4);
-  const lngKey = lng === null ? 'na' : lng.toFixed(4);
-  return `${medicineId}:${latKey}:${lngKey}`;
-};
-
-const readFromPriceComparisonCache = (key: string): PriceComparisonPayload | null => {
-  const cached = priceComparisonCache.get(key);
-  if (!cached) {
-    return null;
-  }
-
-  if (cached.expiresAt < Date.now()) {
-    priceComparisonCache.delete(key);
-    return null;
-  }
-
-  return cached.payload;
-};
-
-const writeToPriceComparisonCache = (key: string, payload: PriceComparisonPayload) => {
-  priceComparisonCache.set(key, {
-    expiresAt: Date.now() + PRICE_COMPARISON_CACHE_TTL_MS,
-    payload,
-  });
-
-  // Keep the memory footprint bounded for this lightweight in-process cache.
-  if (priceComparisonCache.size > 500) {
-    const firstKey = priceComparisonCache.keys().next();
-    if (!firstKey.done && firstKey.value) {
-      priceComparisonCache.delete(firstKey.value);
-    }
-  }
-};
-
-const getNormalizedText = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const toTokenSet = (text: string) =>
-  new Set(
-    getNormalizedText(text)
-      .split(' ')
-      .filter((token) => token.length >= 2)
-  );
-
-const getEditDistance = (a: string, b: string) => {
-  if (a === b) return 0;
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-
-  const dp = Array.from({ length: a.length + 1 }, () => Array<number>(b.length + 1).fill(0));
-  for (let i = 0; i <= a.length; i += 1) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j += 1) dp[0][j] = j;
-
-  for (let i = 1; i <= a.length; i += 1) {
-    for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i][j] = Math.min(
-        dp[i - 1][j] + 1,
-        dp[i][j - 1] + 1,
-        dp[i - 1][j - 1] + cost
-      );
-    }
-  }
-
-  return dp[a.length][b.length];
-};
-
-const hasCloseTokenMatch = (needle: string, haystackTokens: string[]) => {
-  if (needle.length <= 2) {
-    return haystackTokens.includes(needle);
-  }
-
-  for (const token of haystackTokens) {
-    if (Math.abs(token.length - needle.length) > 2) continue;
-
-    // Allow edit distance proportional to length for OCR typos
-    const maxDist = needle.length <= 4 ? 1 : 2;
-    if (getEditDistance(needle, token) <= maxDist) return true;
-
-    // Substring containment for partial OCR reads
-    if (needle.length >= 4 && token.length >= 4) {
-      if (token.includes(needle) || needle.includes(token)) return true;
-    }
-  }
-  return false;
-};
-
-// Common OCR misreads and medicine name aliases for better matching
-const MEDICINE_ALIASES: Record<string, string[]> = {
-  'dolo 650': ['dolo', 'dolo650', 'paracetamol 650', 'pcm 650'],
-  'crocin advance': ['crocin', 'crocin advance', 'paracetamol 500'],
-  'combiflam': ['combiflam', 'ibuprofen paracetamol'],
-  'pan d': ['pan d', 'pand', 'pantoprazole domperidone', 'pantop d'],
-  'glycomet gp 2': ['glycomet', 'glycomet gp', 'metformin glimepiride'],
-  'azithral 500': ['azithral', 'azithromycin 500', 'azithromycin'],
-  'montek lc': ['montek lc', 'monteklc', 'montelukast levocetirizine'],
-  'augmentin 625': ['augmentin', 'amoxyclav', 'amoxicillin clavulanate', 'amoxicillin clavulanic'],
-  'meftal spas': ['meftal', 'meftal spas', 'mefenamic dicyclomine'],
-  'asthalin inhaler': ['asthalin', 'salbutamol inhaler', 'salbutamol'],
-  'shelcal 500': ['shelcal', 'calcium d3', 'calcium vitamin d'],
-  'ecosprin 75': ['ecosprin', 'aspirin 75', 'ecosprin75'],
-  'thyronorm 50': ['thyronorm', 'levothyroxine 50', 'thyroxine'],
-  'thyronorm 100': ['thyronorm 100', 'levothyroxine 100'],
-  'allegra 120': ['allegra', 'fexofenadine', 'allegra120'],
-  'calpol 650': ['calpol', 'calpol650'],
-  'omez 20': ['omez', 'omeprazole'],
-  'rantac 150': ['rantac', 'ranitidine'],
-  'cefix 200': ['cefix', 'cefixime'],
-  'brufen 400': ['brufen', 'ibuprofen 400'],
-  'i-pill': ['ipill', 'i pill', 'i-pill', 'emergency contraceptive'],
-  'duphaston 10': ['duphaston', 'dydrogesterone'],
-  'foracort 200': ['foracort', 'formoterol budesonide'],
-  'budecort 200': ['budecort', 'budesonide inhaler'],
-  'metrogyl 400': ['metrogyl', 'metronidazole'],
-  'oflox oz': ['oflox', 'ofloxacin ornidazole'],
-  'norflox tz': ['norflox', 'norfloxacin tinidazole'],
-  'betnovate c': ['betnovate', 'betamethasone cream'],
-  'candid b cream': ['candid b', 'candid cream', 'clotrimazole cream'],
-};
-
-const extractStrengths = (text: string) =>
-  new Set(
-    Array.from(
-      getNormalizedText(text).matchAll(/\b(\d+(?:\.\d+)?)\s*(mg|mcg|ml|g|iu)\b/g),
-      (match) => `${match[1]}${match[2]}`
-    )
-  );
-
-const rankMedicineMatch = (
-  medicine: { name: string; generic_name: string | null },
-  normalizedText: string,
-  textTokenSet: Set<string>
-): { confidence: number; status: 'exact' | 'tentative' } | null => {
-  const textTokens = Array.from(textTokenSet);
-  const aliases = [medicine.name, medicine.generic_name || ''].filter(Boolean);
-  const medicineStrengths = extractStrengths(`${medicine.name} ${medicine.generic_name || ''}`);
-  const textStrengths = extractStrengths(normalizedText);
-
-  if (
-    medicineStrengths.size > 0 &&
-    textStrengths.size > 0 &&
-    !Array.from(medicineStrengths).some((strength) => textStrengths.has(strength))
-  ) {
-    return null;
-  }
-
-  // Add known aliases
-  const medKey = medicine.name.toLowerCase();
-  if (MEDICINE_ALIASES[medKey]) {
-    aliases.push(...MEDICINE_ALIASES[medKey]);
-  }
-
-  for (const alias of aliases) {
-    const normalizedAlias = getNormalizedText(alias);
-    if (!normalizedAlias) continue;
-
-    const hasPhrase = new RegExp(
-      `(^|\\s)${normalizedAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|\\s)`
-    ).test(normalizedText);
-    if (hasPhrase) {
-      const isPrimaryName = normalizedAlias === getNormalizedText(medicine.name) ||
-        normalizedAlias === getNormalizedText(medicine.generic_name || '');
-      return {
-        confidence: isPrimaryName ? 0.96 : 0.82,
-        status: isPrimaryName ? 'exact' : 'tentative',
-      };
-    }
-
-    const aliasTokens = normalizedAlias.split(' ').filter((token) => token.length >= 2);
-    if (aliasTokens.length === 0) continue;
-
-    let matchedCount = 0;
-    for (const token of aliasTokens) {
-      if (textTokenSet.has(token) || hasCloseTokenMatch(token, textTokens)) {
-        matchedCount += 1;
-      }
-    }
-
-    const threshold = aliasTokens.length === 1 ? 1.0 : 0.6;
-    const score = matchedCount / aliasTokens.length;
-    if (score >= threshold) {
-      return {
-        confidence: Math.max(0.72, 0.72 + score * 0.18),
-        status: 'tentative',
-      };
-    }
-  }
-
-  return null;
-};
-
-const extractTextFromPrescription = async (file: Express.Multer.File) => {
-  const mimeType = file.mimetype?.toLowerCase() || '';
-  const isPdf = mimeType.includes('pdf') || file.originalname.toLowerCase().endsWith('.pdf');
-
-  if (isPdf) {
-    const pdfResult = await pdfParse(file.buffer);
-    const normalizedPdfText = getNormalizedText(pdfResult.text || '');
-    if (normalizedPdfText) {
-      return normalizedPdfText;
-    }
-
-    // Fallback attempt for some PDF variants with embedded raster content.
-    const ocrFallback = await Tesseract.recognize(file.buffer, 'eng');
-    const normalizedFallbackText = getNormalizedText(ocrFallback.data.text || '');
-    if (normalizedFallbackText) {
-      return normalizedFallbackText;
-    }
-
-    throw new Error('No readable text found in the PDF. Try a clearer PDF or upload a JPG/PNG scan.');
-  }
-
-  if (mimeType.startsWith('image/')) {
-    const result = await Tesseract.recognize(file.buffer, 'eng');
-    return getNormalizedText(result.data.text || '');
-  }
-
-  throw new Error('Unsupported prescription file type. Use PDF, JPG, JPEG, PNG, or WEBP.');
 };
 
 // Haversine formula for distance in km — must be registered before
@@ -462,65 +225,61 @@ const searchMedicinesStmt = db.prepare(`
          m.side_effects, m.description
   FROM medicines m
   WHERE m.name LIKE ? OR m.generic_name LIKE ?
+  ORDER BY m.name ASC
+  LIMIT ? OFFSET ?
 `);
 
+const searchMedicinesCountStmt = db.prepare(`
+  SELECT COUNT(*) AS count
+  FROM medicines
+  WHERE name LIKE ? OR generic_name LIKE ?
+`);
+
+// Default to the selected product. A normalized name cannot prove interchangeability.
+const eligible = `
+  i.in_stock = 1 AND i.price > 0 AND typeof(i.price) IN ('real','integer')
+  AND i.availability_state = 'available'
+  AND i.source_type = 'verified' AND i.verification_state = 'verified'
+  AND julianday(i.price_verified_at) BETWEEN julianday(@cutoff) AND julianday('now')
+  AND julianday(coalesce(i.source_timestamp, i.verified_at)) BETWEEN julianday(@cutoff) AND julianday('now')
+`;
 const priceInfoStmt = db.prepare(`
-  SELECT
-    MIN(CASE WHEN in_stock = 1 AND price > 0 THEN price END) as lowest_price,
-    MAX(CASE WHEN in_stock = 1 AND price > 0 THEN price END) as highest_price,
-    SUM(CASE WHEN in_stock = 1 AND price > 0 THEN 1 ELSE 0 END) as available_pharmacies,
-    COUNT(*) as total_pharmacies
-  FROM inventory
-  WHERE medicine_id = ?
+  SELECT min(price) lowest_price, max(price) highest_price, count(*) available_pharmacies,
+         count(*) total_pharmacies
+  FROM inventory i WHERE medicine_id = @id AND ${eligible}
 `);
 
 const medicineByIdStmt = db.prepare(`
-  SELECT id, name, generic_name, manufacturer, category, side_effects, description
+  SELECT id, name, generic_name, manufacturer, category, side_effects, description,
+         identity_key, strength, formulation, package_quantity, package_unit
   FROM medicines
   WHERE id = ?
 `);
 
-const localPricesWithGeoStmt = db.prepare(`
-  SELECT
-    p.id, p.name, p.address, p.lat, p.lng, p.phone, p.type,
-    p.rating, p.open_hours,
-    i.price, i.in_stock, i.availability_state, i.source_type,
-    i.verified_at, i.price_verified_at, i.last_updated,
-    haversine(?, ?, p.lat, p.lng) as distance
-  FROM inventory i
-  JOIN pharmacies p ON p.id = i.pharmacy_id
-  WHERE i.medicine_id = ? AND i.in_stock = 1
-    AND i.price > 0 AND i.availability_state = 'available'
-  ORDER BY i.in_stock DESC, i.price ASC, distance ASC
-  LIMIT 25
-`);
-
-const localPricesNoGeoStmt = db.prepare(`
-  SELECT
-    p.id, p.name, p.address, p.lat, p.lng, p.phone, p.type,
-    p.rating, p.open_hours,
-    i.price, i.in_stock, i.availability_state, i.source_type,
-    i.verified_at, i.price_verified_at, i.last_updated,
-    0 as distance
-  FROM inventory i
-  JOIN pharmacies p ON p.id = i.pharmacy_id
-  WHERE i.medicine_id = ? AND i.in_stock = 1
-    AND i.price > 0 AND i.availability_state = 'available'
-  ORDER BY i.in_stock DESC, i.price ASC
-  LIMIT 25
-`);
-
-const nearbyWithMedStmt = db.prepare(`
-  SELECT
-    p.id, p.name, p.address, p.lat, p.lng, p.phone, p.type,
-    p.rating, p.open_hours,
-    i.price, i.in_stock,
-    haversine(?, ?, p.lat, p.lng) as distance
-  FROM pharmacies p
-  JOIN inventory i ON p.id = i.pharmacy_id
-  WHERE i.medicine_id = ?
-  ORDER BY distance ASC
-  LIMIT 30
+const offers = db.prepare(`
+  SELECT p.*, m.name product_name, i.medicine_id, i.price, i.in_stock, i.source_type, i.verification_state, i.source_timestamp,
+    i.verified_at, i.price_verified_at, i.availability_state, i.source_url, m.package_unit,
+    CASE WHEN m.package_quantity > 0 AND typeof(m.package_quantity) IN ('real','integer')
+      AND m.package_unit IN ('tablet','capsule','ml','g','sachet','unit','puff')
+      THEN i.price / m.package_quantity END AS unit_price,
+    CASE WHEN @lat IS NOT NULL THEN haversine(@lat,@lng,p.lat,p.lng) END distance
+  FROM inventory i JOIN pharmacies p ON p.id=i.pharmacy_id JOIN medicines m ON m.id=i.medicine_id
+  WHERE (i.medicine_id=@id OR (@nearby=0 AND m.id IN (
+    SELECT b.id FROM medicines a
+    JOIN reviewed_products x ON x.medicine_id=a.id
+    JOIN reviewed_products y ON x.comparison_group=y.comparison_group
+      AND x.route=y.route AND x.release_profile=y.release_profile
+    JOIN medicines b ON b.id=y.medicine_id
+    WHERE a.id=@id AND a.verification_state='verified' AND b.verification_state='verified'
+      AND a.generic_name=b.generic_name AND a.strength=b.strength AND a.formulation=b.formulation
+      AND a.package_quantity=b.package_quantity AND a.package_quantity>0 AND a.package_unit=b.package_unit
+      AND min(length(trim(x.reviewed_by)),length(trim(y.reviewed_by)))>0
+      AND 'unknown' NOT IN (lower(x.route),lower(x.release_profile),lower(x.comparison_group),
+        lower(a.generic_name),lower(a.strength),lower(a.formulation),lower(a.package_unit))
+      AND min(length(trim(x.route)),length(trim(x.release_profile)),length(trim(x.comparison_group)),
+        length(trim(a.generic_name)),length(trim(a.strength)),length(trim(a.formulation)),length(trim(a.package_unit)))>0
+  ))) AND ${eligible}
+  ORDER BY CASE WHEN @nearby THEN distance END, i.price, distance LIMIT 30
 `);
 
 const nearbyAllStmt = db.prepare(`
@@ -538,18 +297,10 @@ const allMedicinesStmt = db.prepare(`
   FROM medicines
 `);
 
-const ocrPriceInfoStmt = db.prepare(`
-  SELECT MIN(price) as lowest_price, MAX(price) as highest_price
-  FROM inventory
-  WHERE medicine_id = ? AND in_stock = 1
-`);
-
-
-
 // ── Routes ──
 
 // GET /api/medicines/search?q={query}
-router.get('/medicines/search', (req: Request, res: Response) => {
+router.get('/medicines/search', validateSearchQuery, (req: Request, res: Response) => {
   const query = req.query.q;
   if (!query) {
     res.status(400).json({ error: 'Missing query parameter q' });
@@ -557,10 +308,18 @@ router.get('/medicines/search', (req: Request, res: Response) => {
   }
 
   const searchStr = `%${query}%`;
-  const medicines = searchMedicinesStmt.all(searchStr, searchStr) as any[];
+  const limit = req.query.limit === undefined ? 30 : Number(req.query.limit);
+  const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+  const medicines = searchMedicinesStmt.all(
+    searchStr,
+    searchStr,
+    limit,
+    offset
+  ) as any[];
+  const count = searchMedicinesCountStmt.get(searchStr, searchStr) as { count: number };
 
   for (const med of medicines) {
-    const priceInfo: any = priceInfoStmt.get(med.id);
+    const priceInfo: any = priceInfoStmt.get({ id: med.id, cutoff: getOfferCutoff() });
     med.lowest_price = priceInfo?.lowest_price ?? null;
     med.highest_price = priceInfo?.highest_price ?? null;
     med.available_pharmacies = priceInfo?.available_pharmacies ?? 0;
@@ -579,11 +338,22 @@ router.get('/medicines/search', (req: Request, res: Response) => {
     }
   }
 
-  res.json({ results: medicines.map((med) => withBriefUse(med)) });
+  res.json({
+    results: medicines.map((med) => withBriefUse(med)),
+    pagination: {
+      limit,
+      offset,
+      total: count.count,
+    },
+  });
 });
 
 // GET /api/medicines/{id}/price-comparison?lat={lat}&lng={lng}
-router.get('/medicines/:id/price-comparison', (req: Request, res: Response) => {
+router.get(
+  '/medicines/:id/price-comparison',
+  validateMedicineId,
+  validateOptionalGeoQuery,
+  (req: Request, res: Response) => {
   const medicineId = Number(req.params.id);
   const lat = req.query.lat !== undefined ? Number(req.query.lat) : null;
   const lng = req.query.lng !== undefined ? Number(req.query.lng) : null;
@@ -598,14 +368,6 @@ router.get('/medicines/:id/price-comparison', (req: Request, res: Response) => {
     return;
   }
 
-  const cacheKey = getPriceComparisonCacheKey(medicineId, lat, lng);
-  const cachedPayload = readFromPriceComparisonCache(cacheKey);
-  if (cachedPayload) {
-    res.setHeader('X-Price-Comparison-Cache', 'HIT');
-    res.json(cachedPayload);
-    return;
-  }
-
   const medicine = medicineByIdStmt.get(medicineId) as any;
 
   if (!medicine) {
@@ -613,10 +375,7 @@ router.get('/medicines/:id/price-comparison', (req: Request, res: Response) => {
     return;
   }
 
-  const hasGeo = lat !== null && lng !== null;
-  const localPrices = hasGeo
-    ? localPricesWithGeoStmt.all(lat, lng, medicineId)
-    : localPricesNoGeoStmt.all(medicineId);
+  const localPrices = offers.all({ lat, lng, id: medicineId, cutoff: getOfferCutoff(), nearby: 0 });
 
   const payload: PriceComparisonPayload = {
     medicine: withBriefUse(medicine),
@@ -624,13 +383,12 @@ router.get('/medicines/:id/price-comparison', (req: Request, res: Response) => {
     onlinePlatforms: buildOnlinePlatformLinks(medicine.name),
   };
 
-  writeToPriceComparisonCache(cacheKey, payload);
-  res.setHeader('X-Price-Comparison-Cache', 'MISS');
   res.json(payload);
-});
+  }
+);
 
 // GET /api/pharmacies/nearby?lat={lat}&lng={lng}&medicine_id={id}
-router.get('/pharmacies/nearby', (req: Request, res: Response) => {
+router.get('/pharmacies/nearby', validateGeoQuery, (req: Request, res: Response) => {
   const { lat, lng, medicine_id } = req.query;
 
   if (!lat || !lng) {
@@ -652,7 +410,7 @@ router.get('/pharmacies/nearby', (req: Request, res: Response) => {
       return;
     }
 
-    const pharmacies = nearbyWithMedStmt.all(parsedLat, parsedLng, parsedMedicineId);
+    const pharmacies = offers.all({ lat: parsedLat, lng: parsedLng, id: parsedMedicineId, cutoff: getOfferCutoff(), nearby: 1 });
     res.json({ results: pharmacies });
     return;
   }
@@ -665,6 +423,7 @@ router.get('/pharmacies/nearby', (req: Request, res: Response) => {
 router.post(
   '/prescriptions/upload',
   uploadRateLimit,
+  uploadConcurrencyLimit,
   upload.single('prescription'),
   async (req: Request, res: Response) => {
   if (!req.file) {
@@ -678,19 +437,20 @@ router.post(
   }
 
   try {
-    req.setTimeout(30_000);
-    const text = await extractTextFromPrescription(req.file);
-    const normalizedText = getNormalizedText(text);
+    const text = await recognizePrescription(req.file.buffer, req.file.mimetype === 'application/pdf');
+    const normalizedText = normalizePrescriptionText(text);
     const textTokenSet = toTokenSet(text);
 
     const allMedicines = allMedicinesStmt.all() as any[];
 
     const matchedMedicines = [];
+    const matchedLines = new Set<string>();
 
     for (const med of allMedicines) {
       const match = rankMedicineMatch(med, normalizedText, textTokenSet);
       if (match) {
-        const priceInfo: any = ocrPriceInfoStmt.get(med.id);
+        matchedLines.add(match.matchedLine);
+        const priceInfo: any = priceInfoStmt.get({ id: med.id, cutoff: getOfferCutoff() });
 
         matchedMedicines.push({
           id: med.id,
@@ -702,30 +462,25 @@ router.post(
           description: med.description ?? null,
           lowest_price: priceInfo?.lowest_price ?? null,
           highest_price: priceInfo?.highest_price ?? null,
-          available_pharmacies: 0,
-          total_pharmacies: 0,
+          available_pharmacies: priceInfo.available_pharmacies,
+          total_pharmacies: priceInfo.total_pharmacies,
           brief_use: MEDICINE_BRIEF_USES[(med.name || '').toLowerCase()] || null,
           matchStatus: match.status,
           matchConfidence: match.confidence,
-          requiresConfirmation: match.status === 'tentative',
+          matchedLine: match.matchedLine,
+          requiresConfirmation: true,
         });
       }
     }
 
-    const topConfidence = Math.max(
-      0,
-      ...matchedMedicines.map((medicine) => medicine.matchConfidence)
-    );
-    const ambiguous = matchedMedicines.filter(
-      (medicine) => medicine.matchConfidence >= topConfidence - 0.1
-    ).length > 1;
-    for (const medicine of matchedMedicines) {
-      medicine.requiresConfirmation = ambiguous || medicine.requiresConfirmation;
-    }
+    downgradeAmbiguousMatches(matchedMedicines);
 
     res.json({
       extractedText: text,
-      matchedMedicines,
+      matchedMedicines: matchedMedicines.sort((a,b) => b.matchConfidence - a.matchConfidence).slice(0, 50),
+      unmatchedEntries: normalizedText
+        .split('\n')
+        .filter((line) => line && !matchedLines.has(line) && /[a-z0-9]{4}/.test(line)),
     });
   } catch (error) {
     const requestId = String(req.headers['x-request-id'] || 'unknown')

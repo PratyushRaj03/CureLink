@@ -43,7 +43,7 @@ export default function MedicineCard({
             <span className={`tag ${medicine.available_pharmacies > 0 ? 'tag-available' : 'tag-unavailable'}`}>
               {medicine.available_pharmacies > 0
                 ? `${medicine.available_pharmacies} stores`
-                : 'Unavailable'}
+                : 'No verified stock'}
             </span>
           </div>
         </div>

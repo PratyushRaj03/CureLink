@@ -84,7 +84,9 @@ function useScrollReveal() {
 
 function App() {
   const [activeTab, setActiveTab] = useState<TabType>('search');
+  const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Medicine[]>([]);
+  const [searchTotal, setSearchTotal] = useState(0);
   const [selectedMed, setSelectedMed] = useState<Medicine | null>(null);
   const [expandedMedId, setExpandedMedId] = useState<number | null>(null);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
@@ -99,6 +101,9 @@ function App() {
   const watchIdRef = useRef<number | null>(null);
   const appSectionRef = useRef<HTMLDivElement>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const pharmacyAbortRef = useRef<AbortController | null>(null);
+  const locationRequestRef = useRef(0);
+  const lastSearchQueryRef = useRef('');
 
   // Default to Delhi coordinates for Indian demo
   const [userLoc, setUserLoc] = useState({ lat: 28.6139, lng: 77.2090 });
@@ -137,11 +142,13 @@ function App() {
   }, [pharmacies]);
 
   const refreshLocation = useCallback(() => {
+    const requestId = ++locationRequestRef.current;
     if ('geolocation' in navigator) {
       setLocationState('locating');
       setLocationError(null);
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          if (requestId !== locationRequestRef.current) return;
           setUserLoc({
             lat: position.coords.latitude,
             lng: position.coords.longitude,
@@ -149,7 +156,9 @@ function App() {
           setLocationState('granted');
         },
         (err) => {
+          if (requestId !== locationRequestRef.current) return;
           console.warn('Geolocation blocked. Using default Delhi coordinates.');
+          setUserLoc({ lat: 28.6139, lng: 77.2090 });
           setLocationError(err.message || 'Unable to read your location');
           setLocationState('fallback');
         },
@@ -167,11 +176,22 @@ function App() {
   }, []);
 
   useEffect(() => {
+    return () => {
+      locationRequestRef.current += 1;
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      pharmacyAbortRef.current?.abort();
+      pharmacyAbortRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     refreshLocation();
   }, [refreshLocation]);
 
   useEffect(() => {
-    if (!('geolocation' in navigator)) return;
+    if (!('geolocation' in navigator) || locationState !== 'granted') return;
+    const generation = locationRequestRef.current;
 
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -180,6 +200,7 @@ function App() {
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
+        if (generation !== locationRequestRef.current) return;
         setUserLoc((prev) => {
           const latDiff = Math.abs(prev.lat - position.coords.latitude);
           const lngDiff = Math.abs(prev.lng - position.coords.longitude);
@@ -209,9 +230,13 @@ function App() {
         watchIdRef.current = null;
       }
     };
-  }, []);
+  }, [locationState]);
 
-  useEffect(() => {
+  const loadPharmacies = useCallback(async () => {
+    pharmacyAbortRef.current?.abort();
+    const controller = new AbortController();
+    pharmacyAbortRef.current = controller;
+
     const params = new URLSearchParams({
       lat: userLoc.lat.toString(),
       lng: userLoc.lng.toString(),
@@ -224,24 +249,42 @@ function App() {
     setIsLoadingPharmacies(true);
     setPharmacyError(null);
 
-    fetch(url)
-      .then((res) => res.json())
-      .then((data: ApiResults<Pharmacy>) => setPharmacies(data.results || []))
-      .catch((err) => {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+      if (!response.ok) throw new Error('Pharmacy request failed');
+      const data = (await response.json()) as ApiResults<Pharmacy>;
+      if (pharmacyAbortRef.current === controller) {
+        setPharmacies(data.results || []);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      if (pharmacyAbortRef.current === controller) {
         console.error(err);
         setPharmacies([]);
         setPharmacyError('Unable to load nearby pharmacies right now.');
-      })
-      .finally(() => {
+      }
+    } finally {
+      if (pharmacyAbortRef.current === controller) {
         setIsLoadingPharmacies(false);
-      });
+      }
+    }
   }, [selectedMed, userLoc]);
 
-  const handleSearch = useCallback(async (query: string) => {
-    searchAbortRef.current?.abort();
+  useEffect(() => {
+    loadPharmacies();
+  }, [loadPharmacies]);
 
-    if (!query) {
+  const handleSearch = useCallback(async (query: string, offset = 0) => {
+    searchAbortRef.current?.abort();
+    const normalizedQuery = query.trim();
+    lastSearchQueryRef.current = normalizedQuery;
+    setSearchQuery(normalizedQuery);
+
+    if (!normalizedQuery) {
+      searchAbortRef.current = null;
+      setIsSearching(false);
       setSearchResults([]);
+      setSearchTotal(0);
       setSelectedMed(null);
       setSearchError(null);
       setExpandedMedId(null);
@@ -256,18 +299,27 @@ function App() {
       setSearchError(null);
       setExpandedMedId(null);
       const res = await fetch(
-        buildApiUrl(`/api/medicines/search?q=${encodeURIComponent(query)}`),
-        { signal: controller.signal }
+        buildApiUrl(
+          `/api/medicines/search?q=${encodeURIComponent(normalizedQuery)}&limit=30&offset=${offset}`
+        ),
+        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) }
       );
       if (!res.ok) {
         throw new Error('Search request failed');
       }
       const data = (await res.json()) as ApiResults<Medicine>;
-      setSearchResults(data.results || []);
+      if (controller.signal.aborted) return;
+      const nextResults = data.results || [];
+      setSearchResults((previous) =>
+        offset > 0 ? [...previous, ...nextResults] : nextResults
+      );
+      setSearchTotal(data.pagination?.total ?? nextResults.length);
       if (!data.results || data.results.length === 0) setSelectedMed(null);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (err instanceof Error && err.name === 'AbortError') return;
+      if (controller.signal.aborted) return;
       console.error(err);
+      setSearchTotal(0);
       setSearchResults([]);
       setSearchError('Could not search medicines. Please try again.');
     } finally {
@@ -338,7 +390,7 @@ function App() {
               <SearchIcon size={18} />
               Search Medicines
             </button>
-            <button className="hero-btn-secondary" onClick={() => { setShowApp(true); setActiveTab('ocr'); scrollToApp(); }}>
+            <button className="hero-btn-secondary" onClick={() => { handleSearch(''); setShowApp(true); setActiveTab('ocr'); scrollToApp(); }}>
               <FileUp size={18} />
               Upload Prescription
             </button>
@@ -467,7 +519,7 @@ function App() {
               </button>
               <button
                 className={`tab ${activeTab === 'ocr' ? 'active' : ''}`}
-                onClick={() => setActiveTab('ocr')}
+                onClick={() => { handleSearch(''); setActiveTab('ocr'); }}
               >
                 <FileUp size={16} />
                 Upload Prescription
@@ -478,7 +530,8 @@ function App() {
             <main>
               {activeTab === 'search' && (
                 <>
-                  <SearchBar onSearch={handleSearch} />
+                  <SearchBar onSearch={handleSearch} initialQuery={searchQuery}
+                    onEdit={() => handleSearch('')} />
                   <div className="main-grid">
                     {/* Left: Results */}
                     <div>
@@ -503,6 +556,13 @@ function App() {
                           <div className="glass-card empty-state compact-state error-state">
                             <h4>Search error</h4>
                             <p>{searchError}</p>
+                            <button
+                              type="button"
+                              className="location-retry-btn"
+                              onClick={() => handleSearch(lastSearchQueryRef.current)}
+                            >
+                              Retry search
+                            </button>
                           </div>
                         )}
                         {!isSearching && !searchError && searchResults.length === 0 && (
@@ -510,7 +570,7 @@ function App() {
                             <div className="empty-icon">
                               <SearchIcon size={28} />
                             </div>
-                            <h4>Search for a Medicine</h4>
+                            <h4>{searchQuery ? 'No matching medicines' : 'Search for a Medicine'}</h4>
                             <p>
                               Type a medicine name like Dolo 650, Crocin, or Azithral to compare
                               prices across pharmacies in your area.
@@ -540,6 +600,18 @@ function App() {
                             )}
                           </div>
                         ))}
+                        {searchResults.length < searchTotal && (
+                          <button
+                            type="button"
+                            className="location-retry-btn"
+                            onClick={() => handleSearch(
+                              lastSearchQueryRef.current,
+                              searchResults.length
+                            )}
+                          >
+                            Load more
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -575,6 +647,7 @@ function App() {
                           <button
                             type="button"
                             onClick={() => {
+                              locationRequestRef.current++;
                               setUserLoc({ lat: 28.6139, lng: 77.2090 });
                               setLocationState('fallback');
                               setLocationError(null);
@@ -595,7 +668,16 @@ function App() {
                         <div className="map-status">Loading nearby pharmacies...</div>
                       )}
                       {pharmacyError && (
-                        <div className="map-status map-status-error">{pharmacyError}</div>
+                        <div className="map-status map-status-error">
+                          {pharmacyError}
+                          <button
+                            type="button"
+                            className="location-retry-btn"
+                            onClick={loadPharmacies}
+                          >
+                            Retry
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -605,9 +687,10 @@ function App() {
               {activeTab === 'ocr' && (
                 <div className="main-grid">
                   <div>
-                    <OCRUpload onResults={setOcrResults} />
+                    <OCRUpload onStart={() => setOcrResults(null)} onResults={setOcrResults} />
                     {ocrResults && (
                       <PrescriptionResults
+
                         results={ocrResults}
                         userLat={userLoc.lat}
                         userLng={userLoc.lng}

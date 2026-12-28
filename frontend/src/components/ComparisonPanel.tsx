@@ -32,9 +32,12 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
 
     const fetchPrices = async () => {
+      setLocalPrices([]);
+      setOnlineLinks([]);
       setIsLoading(true);
       setError(null);
 
@@ -49,7 +52,7 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
       );
 
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         if (!res.ok) throw new Error('Fetch failed');
         const data = (await res.json()) as MedicinePriceComparisonResponse;
         if (!cancelled) {
@@ -64,7 +67,7 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
     };
 
     fetchPrices();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [medicine.id, userLat, userLng]);
 
   const sortedPrices = useMemo(() => {
@@ -123,15 +126,19 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
             </div>
             {sortedPrices.slice(0, 8).map((pharmacy, idx) => (
               <div
-                key={`${pharmacy.id}`}
+                key={`${pharmacy.id}-${pharmacy.medicine_id}`}
                 className={`comparison-table-row ${idx === 0 ? 'best-price' : ''}`}
               >
                 <div className="comparison-pharmacy-info">
-                  <strong>{pharmacy.name}</strong>
+                  <strong>{pharmacy.name}{pharmacy.medicine_id !== medicine.id && ` · ${pharmacy.product_name}`}</strong>
                   {idx === 0 && <span className="best-badge">Best Price</span>}
+                  {pharmacy.source_type === 'demo' && (
+                    <span className="best-badge">Simulated</span>
+                  )}
                 </div>
-                <span className="comparison-distance">{pharmacy.distance.toFixed(1)} km</span>
-                <span className="comparison-price">₹{pharmacy.price}</span>
+                <span className="comparison-distance">{pharmacy.distance == null ? '—' : `${pharmacy.distance.toFixed(1)} km`}</span>
+                <span className="comparison-price">₹{pharmacy.price}
+                  {pharmacy.unit_price != null && ` (₹${pharmacy.unit_price.toFixed(2)}/${pharmacy.package_unit})`}</span>
                 <span className={`comparison-stock ${pharmacy.in_stock ? 'in-stock' : 'out-stock'}`}>
                   {pharmacy.in_stock ? (
                     <><Package size={12} /> In Stock</>
@@ -148,7 +155,7 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
       {/* No local prices */}
       {!isLoading && sortedPrices.length === 0 && !error && (
         <div className="comparison-empty-msg">
-          No local inventory for this medicine. Try online platforms below.
+          No verified local inventory for this medicine. Try online platforms below.
         </div>
       )}
 
