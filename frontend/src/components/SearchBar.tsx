@@ -34,6 +34,7 @@ export default function SearchBar({ onSearch, onSuggestionClick, initialQuery, o
         <input
           type="text"
           className="search-input"
+          aria-label="Search medicines"
           placeholder="Search medicines — Dolo 650, Crocin, Azithral, Pan D..."
           value={query}
           onChange={(e) => {

@@ -24,7 +24,8 @@ test('security headers and origin allowlist are enforced', () => {
   assert.equal(nextCalled, true);
   assert.equal(headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(headers.get('X-Frame-Options'), 'DENY');
-  assert.equal(isOriginAllowed('https://curelink-med-main.vercel.app'), true);
+  assert.equal(isOriginAllowed('http://127.0.0.1:5173'), true);
+  assert.equal(isOriginAllowed('https://curelink-med-main.vercel.app'), false);
   assert.equal(isOriginAllowed('https://evil.example'), false);
 });
 

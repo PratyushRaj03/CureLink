@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.0-rc.1 (unpublished demonstration candidate)
+
+- Added v4 migration and recovery drills, reviewed-only price comparisons and bounded OCR.
+- Restricted uploads to opt-in local synthetic tests and required confirmation for every candidate.
+- Added browser, label, load and privacy checks. Preserved the original visual system.
+- Stable v2.0.0 remains blocked pending independent review, durable hosting and authorization.
+
 ## Unreleased - Phase 1
 
 - Replaced destructive database startup with non-destructive schema initialization.

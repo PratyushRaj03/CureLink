@@ -3,9 +3,9 @@
 ## Runtime
 
 - Frontend: React 19, TypeScript and Vite.
-- Backend: Node.js 20, Express 5, TypeScript via `tsx`.
+- Backend: Node.js 22.20, Express 5, TypeScript via `tsx`.
 - Database: SQLite through `better-sqlite3`.
-- OCR: Tesseract.js with PDF text extraction fallback.
+- OCR: isolated Tesseract image recognition or PDF text extraction.
 
 ## Data flow
 
@@ -27,6 +27,12 @@
 ## Reliability boundaries
 
 - Normal startup creates missing tables but never drops existing tables.
-- `schema_migrations` and SQLite `user_version` record schema version 1.
+- `schema_migrations` and SQLite `user_version` record schema version 4.
 - Demo inventory is explicitly labelled and cannot be presented as verified live stock.
 - The backend does not persist prescription content.
+
+## Demo release boundary
+
+The candidate API binds IPv4 loopback. Browser uploads require a local Vite development flag. The server separately rejects uploads before multipart parsing except when synthetic staging is explicitly enabled outside production on the numeric loopback host. Forwarded uploads are rejected. Do not proxy this staging service. The UI requires per-candidate confirmation even with missing or incorrect response flags. Confirmation gates UI actions, not public catalogue queries.
+
+The reviewed product table starts empty. A name or shared identity key never authorizes substitution. No public route creates reviews or offers. Sample locations and inventory are demonstration records. See [offer eligibility](PHASE2.md).

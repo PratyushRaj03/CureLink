@@ -1,29 +1,17 @@
 # 🏥 CureLink Med Platform
 
-[![React](https://img.shields.io/badge/React-18-blue.svg)](https://reactjs.org/)
-[![Vite](https://img.shields.io/badge/Vite-6-646CFF.svg)](https://vitejs.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue.svg)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-20-green.svg)](https://nodejs.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-3-003B57.svg)](https://www.sqlite.org/)
+**v2.0.0-rc.1 · Local demonstration only**
 
-🎉 **Frontend Live Demo:** [https://curelink-med-main.vercel.app](https://curelink-med-main.vercel.app)  
-⚙️ **Backend API Status:** [https://curelink-backend-2soa.onrender.com](https://curelink-backend-2soa.onrender.com)
+Search a sample medicine catalogue and explore simulated pharmacy locations. There is no verified live stock feed, clinical validation or public OCR service in this candidate. Never upload patient data. The historical hosted demo is a separate deployment.
 
-CureLink is a development prototype for medicine search, prescription review and local offer comparison. The bundled pharmacy inventory is simulated. A fresh installation shows no verified prices. See [Phase 2 operations and limits](docs/PHASE2.md) and [test evidence](docs/TESTING.md).
+[Release notes](docs/RELEASE.md) · [Verification](docs/TESTING.md) · [Staging and rollback](docs/DEPLOYMENT.md) · [Privacy](docs/SECURITY_AND_PRIVACY.md)
 
-
-## ✨ Key Features
-
-- **🚀 Premium Medical UI/UX**: Uses dynamic scroll-reveal animations, glassmorphism interfaces, and robust, mobile-first design aesthetics.
-- **📄 AI-Powered OCR Prescription Scanning**: Upload images (JPG/PNG/WEBP) or precise PDFs of doctor prescriptions. The built-in Tesseract.js engine extracts readable text and natively fuzz-matches known medicines.
-- **🗺️ Interactive Pharmacy Map**: Fully interactive Leaflet-powered geolocation map allowing patients to find nearby, in-stock local pharmacies dynamically based on their live coordinates.
-- **⚖️ Advanced Price Comparison**: Detailed comparison panels nested directly inside medicine cards aggregating medicine prices, local pharmacy distances, and stock availability, coupled with direct online purchase links (1mg, PharmEasy, Netmeds, Apollo Pharmacy).
-- **🗃️ Robust Indian Medicine Dataset Engine**: Built with a backend initializer (`importCSV.ts`) capable of churning through a 250,000-row dataset to map authentic medicine descriptions, uses, and side-effect semantics directly into an embedded high-speed `better-sqlite3` database engine.
+Original UI by [arpitt-jain](https://github.com/arpitt-jain/CureLink) at 500dd6e. Phase 1 and 2 engineering by Pratyush Raj Srivastava. Existing Git history and v1.0.0 remain intact.
 
 ## 🛠️ Technology Stack
 
 **Frontend**
-- **Framework:** React 18 & Vite
+- **Framework:** React 19 & Vite
 - **Styling:** Vanilla CSS (Modern Variables, Flexbox/Grid, IntersectionObserver Animations)
 - **Mapping:** React-Leaflet (`leaflet`)
 - **Icons:** Lucide React
@@ -43,7 +31,7 @@ Use Node.js 22.20.0 and npm as tested. Install Chrome for browser tests.
 
 Clone this repository to your local machine:
 ```bash
-git clone https://github.com/PratyushRaj03/CureLink.git
+git clone --branch feature/curelink-v2-core https://github.com/PratyushRaj03/CureLink.git
 cd CureLink
 ```
 
@@ -75,7 +63,7 @@ The backend scripts automatically initialize the SQLite DB and map the CSV datas
 ```bash
 cd backend
 npm run dev
-# The backend will be accessible locally on http://localhost:4000
+# The backend will be accessible locally on http://127.0.0.1:4000
 ```
 
 **Starting the Frontend Client**

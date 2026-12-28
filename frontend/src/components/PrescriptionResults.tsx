@@ -15,7 +15,7 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
   const [confirmedIds, setConfirmedIds] = useState<Set<number>>(new Set());
 
   const isConfirmed = (med: Medicine) =>
-    !med.requiresConfirmation || confirmedIds.has(med.id);
+    confirmedIds.has(med.id);
 
   const actionableMedicines = results.matchedMedicines.filter(isConfirmed);
 
@@ -71,7 +71,6 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
               <div className="med-name">{med.name}</div>
               <div className="med-generic">{med.generic_name}</div>
               {med.brief_use && <div className="med-use">{med.brief_use}</div>}
-              {med.requiresConfirmation && (
                 <button
                   type="button"
                   className="compare-toggle-btn"
@@ -83,7 +82,6 @@ export default function PrescriptionResults({ results, onSelectMedicine, userLat
                 >
                   {confirmedIds.has(med.id) ? 'Confirmed' : 'Confirm match'}
                 </button>
-              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span className="med-price">

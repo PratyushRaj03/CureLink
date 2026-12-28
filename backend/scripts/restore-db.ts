@@ -33,6 +33,8 @@ async function restore() {
         check.prepare('PRAGMA foreign_key_check').get()) throw new Error('Invalid backup');
   } finally { check.close(); }
   const previous = path.join(stage, 'previous.db');
+  const marker = targetPath + '.restoring';
+  fs.writeFileSync(marker, stage, { flag: 'wx' });
   const moved: string[] = [];
   try {
     for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -43,8 +45,10 @@ async function restore() {
     fs.renameSync(candidate, targetPath);
   } catch (error) {
     for (const suffix of moved.reverse()) fs.renameSync(previous + suffix, targetPath + suffix);
+    fs.unlinkSync(marker);
     throw error;
   }
+  fs.unlinkSync(marker);
   console.log('Restored. Previous files retained in', stage);
 }
 void restore().catch(error => { console.error(error); process.exitCode = 1; });

@@ -17,6 +17,10 @@ export default function OCRUpload({ onResults, onStart }: Props) {
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
+  const enabled = import.meta.env.DEV && import.meta.env.VITE_SYNTHETIC_OCR === '1'
+    && location.hostname === '127.0.0.1'
+    && new URL(buildApiUrl('/'), location.href).hostname === '127.0.0.1';
+
   const MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024;
 
   const isSupportedFile = (file: File) => {
@@ -34,6 +38,10 @@ export default function OCRUpload({ onResults, onStart }: Props) {
     setLoading(false);
     setUploadError(null);
 
+    if (!enabled) {
+      setUploadError('Uploads disabled in this demo.');
+      return;
+    }
     if (!isSupportedFile(file)) {
       setUploadError('Unsupported file type. Please upload a PDF or image file.');
       return;
@@ -84,6 +92,7 @@ export default function OCRUpload({ onResults, onStart }: Props) {
       <div
         className={`upload-zone ${isHovering ? 'drag-active' : ''}`}
         role="button"
+        aria-disabled={!enabled}
         tabIndex={0}
         aria-label="Upload prescription"
         onDragOver={(e) => { e.preventDefault(); setIsHovering(true); }}
@@ -101,6 +110,7 @@ export default function OCRUpload({ onResults, onStart }: Props) {
           id="fileUpload"
           type="file"
           accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+          disabled={!enabled}
           hidden
           onChange={(e) => {
             if (e.target.files?.length) handleFileUpload(e.target.files[0]);
@@ -120,7 +130,7 @@ export default function OCRUpload({ onResults, onStart }: Props) {
               <UploadCloud size={32} />
             </div>
             <h4>Upload Your Prescription</h4>
-            <p>Drag & drop your prescription image here, or click to browse</p>
+            <p>{enabled ? 'Synthetic test files only. Never upload patient data.' : 'Uploads disabled in this demo.'}</p>
             <p className="file-types">Supports JPG, PNG, PDF</p>
             <p className="file-types">Prescription data is processed in memory and not stored.</p>
             {fileName && (

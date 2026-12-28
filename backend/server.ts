@@ -22,6 +22,7 @@ try {
 
 export const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', false);
 app.use(createBoundedRateLimiter({ windowMs: 60000, limit: 120 }));
 const port = process.env.PORT || 4000;
 
@@ -35,6 +36,16 @@ app.use(cors({
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
+// Only a deliberately enabled, loopback-bound synthetic staging server may parse files.
+app.post('/api/prescriptions/upload', (req, res, next) => {
+  if (process.env.CURELINK_SYNTHETIC_OCR === '1' && process.env.NODE_ENV !== 'production'
+      && req.socket.remoteAddress === '127.0.0.1' && req.headers['x-forwarded-for'] === undefined
+      && req.headers['forwarded'] === undefined && req.hostname === '127.0.0.1') {
+    next();
+    return;
+  }
+  res.status(403).json({ error: 'Uploads disabled in this demo.' });
+});
 app.use('/api', apiRoutes);
 
 app.use((error: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -53,8 +64,8 @@ app.use((error: Error, _req: express.Request, res: express.Response, next: expre
       : 'Request failed.' });
 });
 
-const server = app.listen(port, () => {
-  console.log(`CureLink Backend server running on http://localhost:${port}`);
+const server = app.listen(Number(port), '127.0.0.1', () => {
+  console.log(`CureLink Backend server running on http://127.0.0.1:${port}`);
 });
 
 server.requestTimeout = 35000;

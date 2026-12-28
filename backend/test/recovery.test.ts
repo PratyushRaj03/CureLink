@@ -66,3 +66,35 @@ test('partial v2 and v3 upgrades repair missing columns and rollback incompatibl
     db.close();
   }
 });
+
+test('process loss during replacement blocks seeding and permits offline recovery', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'curelink-interrupt-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file = path.join(dir,'target.db');
+  const backup = path.join(dir,'snapshot.db');
+  const hook = path.join(dir,'interrupt.cjs');
+  fs.writeFileSync(hook, "const fs=require('node:fs'),rename=fs.renameSync;fs.renameSync=(a,b)=>{rename(a,b);if(b.endsWith('previous.db'))process.exit(77)}");
+  const run = (mode:string, ...args:string[]) => spawnSync(process.execPath,['--import','tsx',...args],{
+    env:{...process.env,DATABASE_PATH:file,NODE_ENV:mode},
+  }).status;
+  assert.equal(run('development','db/setup.ts'),0);
+  const db = new Database(file);
+  assert.equal(db.prepare('SELECT count(*) FROM reviewed_products').pluck().get(),0);
+  db.prepare("UPDATE medicines SET name='Sentinel' WHERE id=1").run();
+  db.close();
+  assert.equal(run('test','scripts/backup-db.ts',backup),0);
+  assert.equal(run('test','--require',hook,'scripts/restore-db.ts',backup),77);
+  assert.notEqual(run('production','db/setup.ts'),0);
+  assert.equal(fs.existsSync(file),false);
+  const stage=fs.readFileSync(file+'.restoring','utf8');
+  assert.ok(fs.existsSync(path.join(stage,'previous.db')));
+  fs.renameSync(file+'.restoring',path.join(stage,'interruption-record'));
+  assert.equal(run('test','scripts/restore-db.ts',backup),0);
+  for (const mode of ['test','production']) {
+    assert.equal(run(mode,'db/setup.ts'),0);
+    const check = new Database(file,{readonly:true});
+    assert.equal(check.prepare('SELECT name FROM medicines WHERE id=1').pluck().get(),'Sentinel');
+    assert.equal(check.pragma('integrity_check',{simple:true}),'ok');
+    check.close();
+  }
+});

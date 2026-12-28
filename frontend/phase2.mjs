@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
@@ -12,10 +12,13 @@ const temp = mkdtempSync(path.join(os.tmpdir(), 'curelink-e2e-'));
 const api = 'http://127.0.0.1:43821';
 const start = performance.now();
 const child = spawn(process.execPath, ['--import','tsx','server.ts'], {
-  cwd: '../backend', stdio: ['ignore','pipe','inherit'],
+  cwd: '../backend', stdio: ['ignore','pipe','pipe'],
   env: { ...process.env, DATABASE_PATH: path.join(temp,'qa.db'), PORT:'43821',
-    OCR_MAX_CONCURRENT:'2', CORS_ALLOWED_ORIGINS:'http://127.0.0.1:43822,http://127.0.0.1:43823' }
+    CURELINK_SYNTHETIC_OCR:'1', NODE_ENV:'test', OCR_MAX_CONCURRENT:'2', CORS_ALLOWED_ORIGINS:'http://127.0.0.1:43822,http://127.0.0.1:43823' }
 });
+let logs='';
+child.stdout.on('data',chunk=>{logs+=chunk});
+child.stderr.on('data',chunk=>{logs+=chunk});
 let browser;
 const servers = [];
 try {
@@ -46,7 +49,7 @@ try {
   console.log('10 HTTP negative checks passed');
   browser = await chromium.launch({channel:'chrome', headless:true});
   const fixture = await browser.newPage();
-  await fixture.setContent('<p>Dolo 650 mg tablet</p>');
+  await fixture.setContent('<p>Dolo 650 mg tablet</p><p>TESTCANARY9137</p>');
   const pdf = await upload(await fixture.pdf(),'application/pdf','sample.pdf');
   assert.equal(pdf.status,200);
   assert.ok((await pdf.json()).matchedMedicines.some(m => m.name === 'Dolo 650' && m.requiresConfirmation));
@@ -63,7 +66,7 @@ try {
     const port = original ? 43822 : 43823;
     const server = await createServer({
       server:{host:'127.0.0.1',port,strictPort:true,hmr:false},
-      define:{'import.meta.env.VITE_API_BASE_URL':JSON.stringify(api)},
+      define:{'import.meta.env.VITE_SYNTHETIC_OCR':'"1"','import.meta.env.VITE_API_BASE_URL':JSON.stringify(api)},
       plugins: original ? [{
         name:'original', enforce:'pre',
         load(id) {
@@ -74,18 +77,38 @@ try {
     });
     servers.push(server);
     await server.listen();
+    if (!original) {
+      const geo=await browser.newPage({geolocation:{latitude:28.6,longitude:77.2},permissions:['geolocation']});
+      await geo.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort());
+      await geo.goto('http://127.0.0.1:'+port);
+      await geo.locator('.nav-cta').click();
+      await geo.getByText('Using your current location').waitFor({timeout:5000});
+      await geo.close();
+    }
     for (const width of [1366,390]) {
       const page = await browser.newPage({viewport:{width,height:844}});
       page.setDefaultTimeout(8000);
       page.on('pageerror',e=>console.log('page error',e.message));
-      await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:') ? route.continue() : route.abort());
+      const assets={fonts:0,tiles:0};
+      page.on('response',res=>{
+        if(res.ok() && res.url().includes('fonts.gstatic.com')) assets.fonts++;
+        if(res.ok() && res.url().includes('cartocdn.com')) assets.tiles++;
+      });
+      await page.route('**/*', route => {
+        const url=new URL(route.request().url());
+        const external=process.env.CHECK_ASSETS==='1' && ['fonts.googleapis.com','fonts.gstatic.com','a.basemaps.cartocdn.com','b.basemaps.cartocdn.com','c.basemaps.cartocdn.com'].includes(url.hostname);
+        return external || url.hostname==='127.0.0.1' ? route.continue() : route.abort();
+      });
       await page.addInitScript(() => {
         navigator.geolocation.getCurrentPosition = (_,fail) => setTimeout(()=>fail({message:'Denied',code:1}),10);
         navigator.geolocation.watchPosition = () => 1;
       });
       await page.goto('http://127.0.0.1:'+port);
+      assert.match(await page.title(), /CureLink/);
+      assert.equal(new URL(page.url()).port,String(port));
       const capture = async label => {
-        await page.waitForTimeout(700);
+        await page.evaluate(()=>document.fonts.ready);
+        await page.waitForTimeout(1000);
         if (label !== 'home') {
           await page.locator('.tab').first().evaluate(el=>window.scrollTo({top:Math.round(el.getBoundingClientRect().top+scrollY)-100,behavior:'instant'}));
           await page.waitForTimeout(350);
@@ -127,11 +150,17 @@ try {
         await page.waitForTimeout(500);
         await input.fill('Crocin');
         await page.locator('.medicine-card h3').first().waitFor();
-        await page.waitForTimeout(700);
+        await page.evaluate(()=>document.fonts.ready);
+        await page.waitForTimeout(1000);
         assert.match(await page.locator('.medicine-card h3').first().innerText(),/Crocin/i);
         await input.fill('');
         await page.locator('.medicine-card').first().waitFor({state:'detached'});
         await page.locator('.tab').last().click();
+        const zone=page.getByRole('button',{name:'Upload prescription',exact:true}).last();
+        const picker=page.waitForEvent('filechooser');
+        await zone.press('Enter');
+        await (await picker).setFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
+        await page.getByRole('alert').waitFor();
         const png = await page.evaluate(()=>{
           const canvas=document.createElement('canvas');
           canvas.width=900; canvas.height=140;
@@ -147,6 +176,10 @@ try {
         console.log(width,'PNG OCR to confirmation ms',performance.now()-started);
         const compare=page.locator('.prescription-med-item').first().getByText('Compare',{exact:true});
         assert.ok(await compare.isDisabled());
+        assert.ok(await page.locator('.find-btn').first().isDisabled());
+        assert.equal(await page.locator('.compare-links a').count(),0);
+        await page.locator('.prescription-med-item .med-name').first().click();
+        assert.ok(await compare.isDisabled());
         await confirm.click();
         await compare.click();
         await page.locator('.comparison-panel-frame').waitFor();
@@ -156,11 +189,26 @@ try {
         await page.locator('.find-btn').first().click();
         await page.locator('.medicine-card h3').first().waitFor();
         assert.equal(await input.inputValue(),'Dolo 650');
+        await page.route('**/prescriptions/upload',r=>r.fulfill({json:{
+          extractedText:'ambiguous',matchedMedicines:[{id:42,name:'Synthetic',matchStatus:'tentative',requiresConfirmation:false}]
+        }}));
+        await page.locator('.tab').last().click();
+        await page.locator('#fileUpload').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+        await page.getByText('Synthetic',{exact:true}).waitFor();
+        assert.ok(await page.locator('.find-btn').first().isDisabled());
+        assert.ok(await compare.isDisabled());
         console.log(width,'search race, clear, OCR, confirm and revoke passed');
       }
+      console.log(width,'external assets',assets);
       await page.close();
     }
   }
+  const blocked=await upload('bad');
+  assert.equal(blocked.status,429);
+  assert.ok(blocked.headers.get('retry-after'));
+  assert.ok(!logs.includes('TESTCANARY9137'));
+  assert.ok(!readFileSync(path.join(temp,'qa.db')).includes('TESTCANARY9137'));
+  console.log('Upload 11 throttled. No plaintext canary in process logs or SQLite file.');
 } finally {
   child.kill();
   await browser?.close();

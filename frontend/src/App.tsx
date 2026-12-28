@@ -28,35 +28,35 @@ import { buildApiUrl } from './api';
 type TabType = 'search' | 'ocr';
 
 const STATS = [
-  { icon: Pill, value: '250K+', label: 'Medicines', color: '#818CF8' },
-  { icon: MapPin, value: '15K+', label: 'Pharmacies', color: '#34D399' },
-  { icon: TrendingDown, value: 'Up to 80%', label: 'Savings', color: '#22D3EE' },
-  { icon: Users, value: '1M+', label: 'Users Trust Us', color: '#F472B6' },
+  { icon: Pill, value: '250K+', label: 'CSV rows', color: '#818CF8' },
+  { icon: MapPin, value: '18', label: 'Demo stores', color: '#34D399' },
+  { icon: TrendingDown, value: 'Test only', label: 'Price examples', color: '#22D3EE' },
+  { icon: Users, value: 'Test', label: 'Data only', color: '#F472B6' },
 ];
 
 const FEATURES = [
   {
     icon: SearchIcon,
     title: 'Smart Search',
-    desc: 'Find any medicine instantly across 250,000+ records with real-time price comparison.',
+    desc: 'Search for sample medicines by brand name or active ingredient in the demonstration catalogue.',
     gradient: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
   },
   {
     icon: Stethoscope,
     title: 'Prescription OCR',
-    desc: 'Upload prescriptions — our AI reads handwritten & printed text to find your medicines.',
+    desc: 'Local tests use synthetic printed prescriptions. Each suggestion needs your confirmation.',
     gradient: 'linear-gradient(135deg, #059669, #10B981)',
   },
   {
     icon: MapPin,
     title: 'Nearby Pharmacies',
-    desc: 'Google Maps-like pharmacy finder with real-time stock, ratings & directions.',
+    desc: 'Explore sample pharmacy locations and distances. Stock is unverified.',
     gradient: 'linear-gradient(135deg, #DC2626, #F43F5E)',
   },
   {
     icon: Shield,
-    title: 'Trusted Prices',
-    desc: 'Compare prices from Apollo, MedPlus, Jan Aushadhi & 15+ pharmacy chains.',
+    title: 'Price comparison',
+    desc: 'Provider links open external searches. No live inventory feed is connected.',
     gradient: 'linear-gradient(135deg, #D97706, #F59E0B)',
   },
 ];
@@ -371,7 +371,7 @@ function App() {
         <div className="hero-content reveal-on-scroll">
           <div className="hero-badge">
             <Zap size={14} />
-            <span>India's #1 Medicine Price Comparator</span>
+            <span>Medicine Price Comparison Demo</span>
           </div>
 
           <h1 className="hero-title">
@@ -381,8 +381,7 @@ function App() {
           </h1>
 
           <p className="hero-subtitle">
-            Compare prices across 18+ pharmacies, upload prescriptions for instant OCR analysis,
-            and find the nearest stores — all in one place.
+            Explore medicine search and sample pharmacies in this demonstration. Prices and stock are unverified. Use synthetic data only.
           </p>
 
           <div className="hero-cta-group">
@@ -470,13 +469,13 @@ function App() {
             <div className="step-card reveal-on-scroll" style={{ transitionDelay: '0s' }}>
               <div className="step-number">01</div>
               <h3>Search or Upload</h3>
-              <p>Type any medicine name or upload your prescription image for instant OCR.</p>
+              <p>Type a medicine name or try synthetic prescription files in local tests.</p>
             </div>
             <div className="step-connector reveal-on-scroll"><ArrowRight size={20} /></div>
             <div className="step-card reveal-on-scroll" style={{ transitionDelay: '0.15s' }}>
               <div className="step-number">02</div>
               <h3>Compare Prices</h3>
-              <p>See prices from 18+ pharmacies near you with real-time stock availability.</p>
+              <p>Explore the sample pharmacies near you. Their prices and stock levels are unverified.</p>
             </div>
             <div className="step-connector reveal-on-scroll"><ArrowRight size={20} /></div>
             <div className="step-card reveal-on-scroll" style={{ transitionDelay: '0.3s' }}>

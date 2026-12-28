@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import Database from 'better-sqlite3';
 import path from 'path';
 import { applyMigrations } from './migrations';
@@ -6,6 +7,9 @@ import { normalizeExistingMedicines } from './normalize';
 const dbPath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
   : path.resolve(__dirname, 'pharmacy.db');
+if (fs.existsSync(dbPath + '.restoring')) {
+  throw new Error('Incomplete restore. Recover the staged database offline before startup.');
+}
 const db = new Database(dbPath);
 db.pragma('foreign_keys = ON');
 

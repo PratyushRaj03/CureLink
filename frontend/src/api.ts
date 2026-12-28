@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:4000';
+const DEFAULT_API_BASE_URL = 'http://127.0.0.1:4000';
 
 const trimTrailingSlash = (url: string) => url.replace(/\/+$/, '');
 

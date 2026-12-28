@@ -483,13 +483,8 @@ router.post(
         .filter((line) => line && !matchedLines.has(line) && /[a-z0-9]{4}/.test(line)),
     });
   } catch (error) {
-    const requestId = String(req.headers['x-request-id'] || 'unknown')
-      .replace(/[^a-z0-9-]/gi, '')
-      .slice(0, 64) || 'unknown';
-    console.warn('Prescription processing failed', {
-      requestId,
-      category: error instanceof Error ? 'processing_error' : 'unexpected_error',
-    });
+    // Never log request-controlled identifiers, filenames, content or decoder errors.
+    console.warn('Prescription processing failed');
     res.status(500).json({ error: 'Failed to process prescription file.' });
   }
   }
