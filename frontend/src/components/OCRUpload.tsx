@@ -16,9 +16,8 @@ export default function OCRUpload({ onResults }: Props) {
   const MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024;
 
   const isSupportedFile = (file: File) => {
-    if (file.type.startsWith('image/')) return true;
-    if (file.type === 'application/pdf') return true;
-    return file.name.toLowerCase().endsWith('.pdf');
+    const supportedMime = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    return supportedMime.includes(file.type);
   };
 
   const handleFileUpload = async (file: File) => {
@@ -72,21 +71,30 @@ export default function OCRUpload({ onResults }: Props) {
     <div className="glass-card">
       <div
         className={`upload-zone ${isHovering ? 'drag-active' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-label="Upload prescription"
         onDragOver={(e) => { e.preventDefault(); setIsHovering(true); }}
         onDragLeave={() => setIsHovering(false)}
         onDrop={onDrop}
         onClick={() => document.getElementById('fileUpload')?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            document.getElementById('fileUpload')?.click();
+          }
+        }}
       >
         <input
           id="fileUpload"
           type="file"
-          accept="image/*,.pdf"
+          accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
           hidden
           onChange={(e) => e.target.files && handleFileUpload(e.target.files[0])}
         />
 
         {loading ? (
-          <div className="analyzing-state">
+          <div className="analyzing-state" aria-live="polite">
             <div className="spinner-wrap"><div className="spinner-ring" /></div>
             <h4>Analyzing Prescription...</h4>
             <p>Extracting medicine names using OCR</p>
@@ -99,6 +107,7 @@ export default function OCRUpload({ onResults }: Props) {
             <h4>Upload Your Prescription</h4>
             <p>Drag & drop your prescription image here, or click to browse</p>
             <p className="file-types">Supports JPG, PNG, PDF</p>
+            <p className="file-types">Prescription data is processed in memory and not stored.</p>
             {fileName && (
               <div className="uploaded-file-badge">
                 <FileCheck size={14} />
@@ -106,7 +115,7 @@ export default function OCRUpload({ onResults }: Props) {
               </div>
             )}
             {uploadError && (
-              <p className="upload-error-text">{uploadError}</p>
+              <p className="upload-error-text" role="alert">{uploadError}</p>
             )}
           </div>
         )}

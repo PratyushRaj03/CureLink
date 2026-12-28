@@ -98,6 +98,7 @@ function App() {
   const [showApp, setShowApp] = useState(false);
   const watchIdRef = useRef<number | null>(null);
   const appSectionRef = useRef<HTMLDivElement>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   // Default to Delhi coordinates for Indian demo
   const [userLoc, setUserLoc] = useState({ lat: 28.6139, lng: 77.2090 });
@@ -237,6 +238,8 @@ function App() {
   }, [selectedMed, userLoc]);
 
   const handleSearch = useCallback(async (query: string) => {
+    searchAbortRef.current?.abort();
+
     if (!query) {
       setSearchResults([]);
       setSelectedMed(null);
@@ -245,12 +248,16 @@ function App() {
       return;
     }
 
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
     try {
       setIsSearching(true);
       setSearchError(null);
       setExpandedMedId(null);
       const res = await fetch(
-        buildApiUrl(`/api/medicines/search?q=${encodeURIComponent(query)}`)
+        buildApiUrl(`/api/medicines/search?q=${encodeURIComponent(query)}`),
+        { signal: controller.signal }
       );
       if (!res.ok) {
         throw new Error('Search request failed');
@@ -259,11 +266,14 @@ function App() {
       setSearchResults(data.results || []);
       if (!data.results || data.results.length === 0) setSelectedMed(null);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       console.error(err);
       setSearchResults([]);
       setSearchError('Could not search medicines. Please try again.');
     } finally {
-      setIsSearching(false);
+      if (searchAbortRef.current === controller) {
+        setIsSearching(false);
+      }
     }
   }, []);
 

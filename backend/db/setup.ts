@@ -1,18 +1,28 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 
-const dbPath = path.resolve(__dirname, 'pharmacy.db');
+const dbPath = process.env.DATABASE_PATH
+  ? path.resolve(process.env.DATABASE_PATH)
+  : path.resolve(__dirname, 'pharmacy.db');
 const db = new Database(dbPath);
+db.pragma('foreign_keys = ON');
+
+const ensureColumn = (table: string, column: string, definition: string) => {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!columns.some((item) => item.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+};
 
 export const setupDB = () => {
-  // Drop and recreate all tables to ensure schema is up-to-date
-  // (data is re-seeded each startup anyway)
-  db.exec(`DROP TABLE IF EXISTS inventory`);
-  db.exec(`DROP TABLE IF EXISTS pharmacies`);
-  db.exec(`DROP TABLE IF EXISTS medicines`);
-
   db.exec(`
-    CREATE TABLE medicines (
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      description TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS medicines (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       generic_name TEXT,
@@ -22,7 +32,7 @@ export const setupDB = () => {
       description TEXT
     );
 
-    CREATE TABLE pharmacies (
+    CREATE TABLE IF NOT EXISTS pharmacies (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       address TEXT NOT NULL,
@@ -34,7 +44,7 @@ export const setupDB = () => {
       open_hours TEXT DEFAULT '8:00 AM - 10:00 PM'
     );
 
-    CREATE TABLE inventory (
+    CREATE TABLE IF NOT EXISTS inventory (
       pharmacy_id INTEGER,
       medicine_id INTEGER,
       price REAL NOT NULL,
@@ -46,7 +56,34 @@ export const setupDB = () => {
     );
   `);
 
-  console.log("Tables created successfully.");
+  ensureColumn('inventory', 'availability_state', "TEXT NOT NULL DEFAULT 'unknown'");
+  ensureColumn('inventory', 'source_type', "TEXT NOT NULL DEFAULT 'unknown'");
+  ensureColumn('inventory', 'verified_at', 'DATETIME');
+  ensureColumn('inventory', 'price_verified_at', 'DATETIME');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_medicines_name ON medicines(name);
+    CREATE INDEX IF NOT EXISTS idx_inventory_medicine_stock
+      ON inventory(medicine_id, in_stock, price);
+    CREATE INDEX IF NOT EXISTS idx_pharmacies_location ON pharmacies(lat, lng);
+  `);
+
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (version, description)
+    VALUES (1, 'Add persistent schema and demo inventory provenance')
+  `).run();
+  db.pragma('user_version = 1');
+
+  const existingMedicineCount = db.prepare(
+    'SELECT COUNT(*) AS count FROM medicines'
+  ).get() as { count: number };
+
+  if (existingMedicineCount.count > 0) {
+    console.log('Existing database preserved.');
+    return;
+  }
+
+  console.log("Tables initialized successfully.");
 
   // ── Indian Medicines — Comprehensive Dataset ──
   const insertMed = db.prepare('INSERT INTO medicines (name, generic_name, manufacturer, category) VALUES (?, ?, ?, ?)');
@@ -232,7 +269,12 @@ export const setupDB = () => {
   const p18 = insertPharm.run('Wellness Pharmacy',       'Indirapuram, Ghaziabad',              28.6314, 77.3571, '+91-120-4008135', 'retail', 3.7, '8:00 AM - 9:30 PM').lastInsertRowid;
 
   // ── Inventory (Indian pricing in ₹) ──
-  const insertInv = db.prepare('INSERT INTO inventory (pharmacy_id, medicine_id, price, in_stock) VALUES (?, ?, ?, ?)');
+  const insertInv = db.prepare(`
+    INSERT INTO inventory (
+      pharmacy_id, medicine_id, price, in_stock,
+      availability_state, source_type, verified_at, price_verified_at
+    ) VALUES (?, ?, ?, ?, ?, 'demo', NULL, NULL)
+  `);
 
   const pharmacies = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18];
   const pharmacyPriceFactors  = [1.05, 1.0, 0.96, 1.08, 0.65, 0.98, 1.03, 1.02, 0.99, 0.94, 0.62, 1.06, 0.88, 0.97, 0.92, 1.05, 0.60, 0.90];
@@ -274,17 +316,27 @@ export const setupDB = () => {
   ];
 
   for (const [medId, basePrice] of coreMeds) {
-    // Each medicine is available in 10-18 pharmacies
+    // Deterministic demo inventory. This is never represented as verified stock.
     const availableCount = 10 + Math.abs(Number(medId) % 9);
-    const shuffled = [...pharmacies].sort(() => Math.random() - 0.5).slice(0, availableCount);
+    const offset = Number(medId) % pharmacies.length;
+    const shuffled = [
+      ...pharmacies.slice(offset),
+      ...pharmacies.slice(0, offset),
+    ].slice(0, availableCount);
 
     for (const pharmacyId of shuffled) {
       const pIdx = pharmacies.indexOf(pharmacyId);
       const factor = pharmacyPriceFactors[pIdx];
-      const jitter = 1 + (Math.random() * 0.08 - 0.04); // ±4% randomness
+      const jitter = 1 + (((Number(medId) + pIdx) % 9) - 4) * 0.01;
       const price = Math.max(5, Math.round(basePrice * factor * jitter));
-      const inStock = Math.random() > 0.08 ? 1 : 0; // 92% in stock
-      insertInv.run(pharmacyId, medId, price, inStock);
+      const inStock = ((Number(medId) + pIdx) % 13) !== 0 ? 1 : 0;
+      insertInv.run(
+        pharmacyId,
+        medId,
+        price,
+        inStock,
+        inStock ? 'available' : 'unavailable'
+      );
     }
   }
 

@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
 import Tesseract from 'tesseract.js';
 const pdfParse = require('pdf-parse');
@@ -10,7 +10,43 @@ const upload = multer({
   limits: {
     fileSize: 12 * 1024 * 1024,
   },
+  fileFilter: (_req, file, callback) => {
+    const supportedMime = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    const supportedExtension = /\.(jpg|jpeg|png|webp|pdf)$/i.test(file.originalname);
+    callback(null, supportedMime.includes(file.mimetype) && supportedExtension);
+  },
 });
+
+const validateFileSignature = (file: Express.Multer.File) => {
+  const buffer = file.buffer;
+  const jpeg = buffer.length >= 3 &&
+    buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const png = buffer.length >= 8 &&
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const webp = buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+  const pdf = buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  return jpeg || png || webp || pdf;
+};
+
+const uploadAttempts = new Map<string, { count: number; resetAt: number }>();
+const uploadRateLimit = (req: Request, res: Response, next: NextFunction) => {
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  const entry = uploadAttempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    uploadAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    next();
+    return;
+  }
+  if (entry.count >= 10) {
+    res.status(429).json({ error: 'Too many upload attempts. Please try again later.' });
+    return;
+  }
+  entry.count += 1;
+  next();
+};
 
 const MEDICINE_BRIEF_USES: Record<string, string> = {
   'dolo 650': 'Fever and mild to moderate body pain relief.',
@@ -304,13 +340,31 @@ const MEDICINE_ALIASES: Record<string, string[]> = {
   'candid b cream': ['candid b', 'candid cream', 'clotrimazole cream'],
 };
 
-const medicineMatchesText = (
+const extractStrengths = (text: string) =>
+  new Set(
+    Array.from(
+      getNormalizedText(text).matchAll(/\b(\d+(?:\.\d+)?)\s*(mg|mcg|ml|g|iu)\b/g),
+      (match) => `${match[1]}${match[2]}`
+    )
+  );
+
+const rankMedicineMatch = (
   medicine: { name: string; generic_name: string | null },
   normalizedText: string,
   textTokenSet: Set<string>
-) => {
+): { confidence: number; status: 'exact' | 'tentative' } | null => {
   const textTokens = Array.from(textTokenSet);
   const aliases = [medicine.name, medicine.generic_name || ''].filter(Boolean);
+  const medicineStrengths = extractStrengths(`${medicine.name} ${medicine.generic_name || ''}`);
+  const textStrengths = extractStrengths(normalizedText);
+
+  if (
+    medicineStrengths.size > 0 &&
+    textStrengths.size > 0 &&
+    !Array.from(medicineStrengths).some((strength) => textStrengths.has(strength))
+  ) {
+    return null;
+  }
 
   // Add known aliases
   const medKey = medicine.name.toLowerCase();
@@ -322,9 +376,16 @@ const medicineMatchesText = (
     const normalizedAlias = getNormalizedText(alias);
     if (!normalizedAlias) continue;
 
-    // Direct substring match
-    if (normalizedText.includes(normalizedAlias)) {
-      return true;
+    const hasPhrase = new RegExp(
+      `(^|\\s)${normalizedAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|\\s)`
+    ).test(normalizedText);
+    if (hasPhrase) {
+      const isPrimaryName = normalizedAlias === getNormalizedText(medicine.name) ||
+        normalizedAlias === getNormalizedText(medicine.generic_name || '');
+      return {
+        confidence: isPrimaryName ? 0.96 : 0.82,
+        status: isPrimaryName ? 'exact' : 'tentative',
+      };
     }
 
     const aliasTokens = normalizedAlias.split(' ').filter((token) => token.length >= 2);
@@ -337,15 +398,17 @@ const medicineMatchesText = (
       }
     }
 
-    // Lower threshold for single-word medicines (like "Dolo", "Crocin")
     const threshold = aliasTokens.length === 1 ? 1.0 : 0.6;
     const score = matchedCount / aliasTokens.length;
     if (score >= threshold) {
-      return true;
+      return {
+        confidence: Math.max(0.72, 0.72 + score * 0.18),
+        status: 'tentative',
+      };
     }
   }
 
-  return false;
+  return null;
 };
 
 const extractTextFromPrescription = async (file: Express.Multer.File) => {
@@ -403,9 +466,9 @@ const searchMedicinesStmt = db.prepare(`
 
 const priceInfoStmt = db.prepare(`
   SELECT
-    MIN(price) as lowest_price,
-    MAX(price) as highest_price,
-    SUM(in_stock) as available_pharmacies,
+    MIN(CASE WHEN in_stock = 1 AND price > 0 THEN price END) as lowest_price,
+    MAX(CASE WHEN in_stock = 1 AND price > 0 THEN price END) as highest_price,
+    SUM(CASE WHEN in_stock = 1 AND price > 0 THEN 1 ELSE 0 END) as available_pharmacies,
     COUNT(*) as total_pharmacies
   FROM inventory
   WHERE medicine_id = ?
@@ -421,11 +484,13 @@ const localPricesWithGeoStmt = db.prepare(`
   SELECT
     p.id, p.name, p.address, p.lat, p.lng, p.phone, p.type,
     p.rating, p.open_hours,
-    i.price, i.in_stock,
+    i.price, i.in_stock, i.availability_state, i.source_type,
+    i.verified_at, i.price_verified_at, i.last_updated,
     haversine(?, ?, p.lat, p.lng) as distance
   FROM inventory i
   JOIN pharmacies p ON p.id = i.pharmacy_id
-  WHERE i.medicine_id = ?
+  WHERE i.medicine_id = ? AND i.in_stock = 1
+    AND i.price > 0 AND i.availability_state = 'available'
   ORDER BY i.in_stock DESC, i.price ASC, distance ASC
   LIMIT 25
 `);
@@ -434,11 +499,13 @@ const localPricesNoGeoStmt = db.prepare(`
   SELECT
     p.id, p.name, p.address, p.lat, p.lng, p.phone, p.type,
     p.rating, p.open_hours,
-    i.price, i.in_stock,
+    i.price, i.in_stock, i.availability_state, i.source_type,
+    i.verified_at, i.price_verified_at, i.last_updated,
     0 as distance
   FROM inventory i
   JOIN pharmacies p ON p.id = i.pharmacy_id
-  WHERE i.medicine_id = ?
+  WHERE i.medicine_id = ? AND i.in_stock = 1
+    AND i.price > 0 AND i.availability_state = 'available'
   ORDER BY i.in_stock DESC, i.price ASC
   LIMIT 25
 `);
@@ -500,10 +567,15 @@ router.get('/medicines/search', (req: Request, res: Response) => {
     med.total_pharmacies = priceInfo?.total_pharmacies ?? 0;
 
     // Calculate savings percentage
-    if (med.highest_price && med.lowest_price) {
+    if (
+      med.available_pharmacies >= 2 &&
+      med.highest_price &&
+      med.lowest_price &&
+      med.highest_price > med.lowest_price
+    ) {
       med.savings_percent = Math.round(((med.highest_price - med.lowest_price) / med.highest_price) * 100);
     } else {
-      med.savings_percent = 0;
+      med.savings_percent = null;
     }
   }
 
@@ -590,24 +662,34 @@ router.get('/pharmacies/nearby', (req: Request, res: Response) => {
 });
 
 // POST /api/prescriptions/upload
-router.post('/prescriptions/upload', upload.single('prescription'), async (req: Request, res: Response) => {
+router.post(
+  '/prescriptions/upload',
+  uploadRateLimit,
+  upload.single('prescription'),
+  async (req: Request, res: Response) => {
   if (!req.file) {
     res.status(400).json({ error: 'No prescription file uploaded' });
     return;
   }
 
+  if (!validateFileSignature(req.file)) {
+    res.status(400).json({ error: 'Invalid prescription file content.' });
+    return;
+  }
+
   try {
+    req.setTimeout(30_000);
     const text = await extractTextFromPrescription(req.file);
     const normalizedText = getNormalizedText(text);
     const textTokenSet = toTokenSet(text);
-    console.log('Prescription text extracted:', normalizedText.slice(0, 200));
 
     const allMedicines = allMedicinesStmt.all() as any[];
 
     const matchedMedicines = [];
 
     for (const med of allMedicines) {
-      if (medicineMatchesText(med, normalizedText, textTokenSet)) {
+      const match = rankMedicineMatch(med, normalizedText, textTokenSet);
+      if (match) {
         const priceInfo: any = ocrPriceInfoStmt.get(med.id);
 
         matchedMedicines.push({
@@ -623,8 +705,22 @@ router.post('/prescriptions/upload', upload.single('prescription'), async (req: 
           available_pharmacies: 0,
           total_pharmacies: 0,
           brief_use: MEDICINE_BRIEF_USES[(med.name || '').toLowerCase()] || null,
+          matchStatus: match.status,
+          matchConfidence: match.confidence,
+          requiresConfirmation: match.status === 'tentative',
         });
       }
+    }
+
+    const topConfidence = Math.max(
+      0,
+      ...matchedMedicines.map((medicine) => medicine.matchConfidence)
+    );
+    const ambiguous = matchedMedicines.filter(
+      (medicine) => medicine.matchConfidence >= topConfidence - 0.1
+    ).length > 1;
+    for (const medicine of matchedMedicines) {
+      medicine.requiresConfirmation = ambiguous || medicine.requiresConfirmation;
     }
 
     res.json({
@@ -632,13 +728,16 @@ router.post('/prescriptions/upload', upload.single('prescription'), async (req: 
       matchedMedicines,
     });
   } catch (error) {
-    console.error('Prescription parsing error:', error);
-    if (error instanceof Error) {
-      res.status(400).json({ error: error.message });
-      return;
-    }
+    const requestId = String(req.headers['x-request-id'] || 'unknown')
+      .replace(/[^a-z0-9-]/gi, '')
+      .slice(0, 64) || 'unknown';
+    console.warn('Prescription processing failed', {
+      requestId,
+      category: error instanceof Error ? 'processing_error' : 'unexpected_error',
+    });
     res.status(500).json({ error: 'Failed to process prescription file.' });
   }
-});
+  }
+);
 
 export default router;
