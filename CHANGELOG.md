@@ -1,5 +1,11 @@
 # Changelog
 
+## Live demo updates since v2.0.0-rc.1
+
+- Moved the demo to [CureLink Med](https://curelink-med.vercel.app) and bundled the read-only catalogue with the site.
+- Switched to OpenStreetMap tiles and fixed the map overlap and narrow-screen legend.
+- Added floating navigation, footer information, developer links and a shared indigo logo and favicon.
+
 ## v2.0.0-rc.1 (standalone demonstration prerelease)
 
 - Published independent static sites with simulated price comparison and no upload service.

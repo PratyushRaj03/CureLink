@@ -24,7 +24,7 @@
 
 ## Screenshots
 
-The gallery shows the original responsive interface and its disabled public upload state.
+The gallery shows the current responsive interface and its disabled public upload state.
 
 <table>
   <tr>
@@ -61,7 +61,7 @@ The gallery shows the original responsive interface and its disabled public uplo
 
 ## About the project
 
-CureLink is an independent demonstration built from the original CureLink interface. The hosted React application searches a fixed, read-only catalogue and displays synthetic pharmacy comparisons. A separate Vercel project serves the catalogue.
+CureLink is an independent demonstration built from the original CureLink interface. The hosted React application searches a fixed, read-only catalogue and displays synthetic pharmacy comparisons. The demo loads the catalogue once per page from the same site and runs searches in the browser.
 
 The development source also contains prescription OCR and medicine-matching engineering. Those paths are not exposed by the public demo. OCR results require user review in the development workflow; independent clinical validation has not been completed.
 
@@ -71,7 +71,7 @@ The development source also contains prescription OCR and medicine-matching engi
 - Simulated pharmacy locations shown on a map.
 - Explicit demonstration labels and a read-only JSON catalogue.
 - Development OCR pipeline with file validation, bounded processing and user-confirmation controls.
-- Independent static deployments for the frontend and demonstration catalogue.
+- Floating navigation and a responsive map with OpenStreetMap tiles.
 
 ## Security and limitations
 
@@ -112,4 +112,6 @@ The extracted source includes local development instructions and verification sc
 
 ## Attribution
 
-CureLink originated in [Arpit Jain's repository](https://github.com/arpitt-jain/CureLink). The original interface and contributor attribution are preserved. Standalone v2 engineering, verification and demonstration deployment are by Pratyush Raj Srivastava. See the [ISC license](./LICENSE) and third-party notices in the source archive. Map data attribution belongs to OpenStreetMap contributors and CARTO. No provider affiliation is implied.
+Developed by [Arpit Jain](https://www.arpitjain.dev/) and [Pratyush Raj Srivastava](https://www.pratyushsrivastava.in/).
+
+CureLink originated in [Arpit Jain's repository](https://github.com/arpitt-jain/CureLink). The original interface and contributor attribution are preserved. Standalone v2 engineering, verification and demonstration deployment are by Pratyush Raj Srivastava. See the [ISC license](./LICENSE) and third-party notices in the source archive. Map data attribution belongs to [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). No provider affiliation is implied.
