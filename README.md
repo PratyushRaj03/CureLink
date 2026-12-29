@@ -9,7 +9,7 @@
 <p align="center"><strong>Explore medicine search and price comparison in a clearly labelled demonstration.</strong></p>
 
 <p align="center">
-  <a href="https://curelink-pratyushraj03.vercel.app"><strong>Open the demo</strong></a>
+  <a href="https://curelink-med.vercel.app"><strong>Open the demo</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/PratyushRaj03/CureLink/releases/tag/v2.0.0-rc.1"><strong>v2.0.0-rc.1</strong></a>
   &nbsp;·&nbsp;
