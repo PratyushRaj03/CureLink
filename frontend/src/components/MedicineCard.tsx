@@ -52,7 +52,7 @@ export default function MedicineCard({
             <span className="currency">₹</span>
             {medicine.lowest_price !== null ? medicine.lowest_price : '—'}
           </div>
-          <div className="price-label">Lowest Price</div>
+          <div className="price-label">{import.meta.env.PROD ? 'Demo price' : 'Lowest Price'}</div>
           {medicine.savings_percent != null && medicine.savings_percent > 0 && (
             <div className="savings-badge">
               <TrendingDown size={12} />

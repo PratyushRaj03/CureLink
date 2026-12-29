@@ -1,3 +1,7 @@
+# Public demonstration
+
+The deployed frontend reads only [the fixed JSON catalogue](https://curelink-data-pratyushraj03.vercel.app/catalogue.json). Search, pagination and comparison are in-browser operations. No upload handler is deployed. The data endpoint receives no typed query or device coordinates. Map tiles can reveal the approximate viewed area to CARTO. Hosting providers may retain ordinary access metadata. The following notes apply to the separate local application only. Legacy CSV enrichment is opt-in and neither its data nor the OCR model is distributed.
+
 # Demo security and privacy
 
 Use synthetic text only. The candidate has no patient accounts, clinical authorization or public upload workflow. Production mode and default startup reject upload requests. Read-only search is unauthenticated. Loopback binding is intentional. Never expose the staging port, enable an open tunnel or assume CORS is an identity check.

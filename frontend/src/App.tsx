@@ -23,12 +23,12 @@ import NearbyMap from './components/NearbyMap';
 import OCRUpload from './components/OCRUpload';
 import PrescriptionResults from './components/PrescriptionResults';
 import type { ApiResults, Medicine, Pharmacy, PrescriptionAnalysis } from './types';
-import { buildApiUrl } from './api';
+import { buildApiUrl, readApi } from './api';
 
 type TabType = 'search' | 'ocr';
 
 const STATS = [
-  { icon: Pill, value: '250K+', label: 'CSV rows', color: '#818CF8' },
+  { icon: Pill, value: '12', label: 'Demo items', color: '#818CF8' },
   { icon: MapPin, value: '18', label: 'Demo stores', color: '#34D399' },
   { icon: TrendingDown, value: 'Test only', label: 'Price examples', color: '#22D3EE' },
   { icon: Users, value: 'Test', label: 'Data only', color: '#F472B6' },
@@ -38,7 +38,7 @@ const FEATURES = [
   {
     icon: SearchIcon,
     title: 'Smart Search',
-    desc: 'Search for sample medicines by brand name or active ingredient in the demonstration catalogue.',
+    desc: 'Search by brand name in a sample catalogue. All prices are fictional examples.',
     gradient: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
   },
   {
@@ -250,7 +250,7 @@ function App() {
     setPharmacyError(null);
 
     try {
-      const response = await fetch(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+      const response = await readApi(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
       if (!response.ok) throw new Error('Pharmacy request failed');
       const data = (await response.json()) as ApiResults<Pharmacy>;
       if (pharmacyAbortRef.current === controller) {
@@ -298,7 +298,7 @@ function App() {
       setIsSearching(true);
       setSearchError(null);
       setExpandedMedId(null);
-      const res = await fetch(
+      const res = await readApi(
         buildApiUrl(
           `/api/medicines/search?q=${encodeURIComponent(normalizedQuery)}&limit=30&offset=${offset}`
         ),
@@ -381,7 +381,7 @@ function App() {
           </h1>
 
           <p className="hero-subtitle">
-            Explore medicine search and sample pharmacies in this demonstration. Prices and stock are unverified. Use synthetic data only.
+            Explore medicine search and sample pharmacies in this demonstration. Prices and stock are simulated. Use synthetic data only.
           </p>
 
           <div className="hero-cta-group">
@@ -475,7 +475,7 @@ function App() {
             <div className="step-card reveal-on-scroll" style={{ transitionDelay: '0.15s' }}>
               <div className="step-number">02</div>
               <h3>Compare Prices</h3>
-              <p>Explore the sample pharmacies near you. Their prices and stock levels are unverified.</p>
+              <p>Explore the sample pharmacies near you. Their prices and stock levels are simulated.</p>
             </div>
             <div className="step-connector reveal-on-scroll"><ArrowRight size={20} /></div>
             <div className="step-card reveal-on-scroll" style={{ transitionDelay: '0.3s' }}>

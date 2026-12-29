@@ -1,0 +1,458 @@
+{
+  "demo": true,
+  "version": 1,
+  "notice": "All stores, pack prices and availability are simulated. No live inventory or medical advice.",
+  "medicines": [
+    {
+      "id": 1,
+      "name": "Dolo 650",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 23
+    },
+    {
+      "id": 2,
+      "name": "Crocin Advance",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 26
+    },
+    {
+      "id": 3,
+      "name": "Combiflam",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 29
+    },
+    {
+      "id": 4,
+      "name": "Azithral 500",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 32
+    },
+    {
+      "id": 5,
+      "name": "Pan D",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 35
+    },
+    {
+      "id": 6,
+      "name": "Montek LC",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 38
+    },
+    {
+      "id": 7,
+      "name": "Calpol 650",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 41
+    },
+    {
+      "id": 8,
+      "name": "Crocin Syrup",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 44
+    },
+    {
+      "id": 9,
+      "name": "Thyronorm 50",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 47
+    },
+    {
+      "id": 10,
+      "name": "Thyronorm 100",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 50
+    },
+    {
+      "id": 11,
+      "name": "Augmentin 625",
+      "generic_name": "Demo catalogue",
+      "lowest_price": 53
+    },
+    {
+      "id": 12,
+      "name": "Brufen 400",
+      "generic_name": "Demo catalogue",
+      "lowest_price": null
+    }
+  ],
+  "pharmacies": [
+    {
+      "id": 1,
+      "name": "Demo Pharmacy 1",
+      "lat": 28.63,
+      "lng": 77.21,
+      "address": "Connaught Place, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 2,
+      "name": "Demo Pharmacy 2",
+      "lat": 28.57,
+      "lng": 77.24,
+      "address": "Lajpat Nagar, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 3,
+      "name": "Demo Pharmacy 3",
+      "lat": 28.52,
+      "lng": 77.21,
+      "address": "Saket, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 4,
+      "name": "Demo Pharmacy 4",
+      "lat": 28.65,
+      "lng": 77.19,
+      "address": "Karol Bagh, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 5,
+      "name": "Demo Pharmacy 5",
+      "lat": 28.58,
+      "lng": 77.05,
+      "address": "Dwarka, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 6,
+      "name": "Demo Pharmacy 6",
+      "lat": 28.74,
+      "lng": 77.12,
+      "address": "Rohini, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 7,
+      "name": "Demo Pharmacy 7",
+      "lat": 28.55,
+      "lng": 77.2,
+      "address": "Hauz Khas, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 8,
+      "name": "Demo Pharmacy 8",
+      "lat": 28.62,
+      "lng": 77.08,
+      "address": "Janakpuri, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 9,
+      "name": "Demo Pharmacy 9",
+      "lat": 28.64,
+      "lng": 77.12,
+      "address": "Rajouri Garden, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 10,
+      "name": "Demo Pharmacy 10",
+      "lat": 28.53,
+      "lng": 77.15,
+      "address": "Vasant Kunj, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 11,
+      "name": "Demo Pharmacy 11",
+      "lat": 28.55,
+      "lng": 77.25,
+      "address": "Nehru Place, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 12,
+      "name": "Demo Pharmacy 12",
+      "lat": 28.54,
+      "lng": 77.24,
+      "address": "Greater Kailash, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 13,
+      "name": "Demo Pharmacy 13",
+      "lat": 28.7,
+      "lng": 77.13,
+      "address": "Pitampura, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 14,
+      "name": "Demo Pharmacy 14",
+      "lat": 28.54,
+      "lng": 77.26,
+      "address": "Kalkaji, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 15,
+      "name": "Demo Pharmacy 15",
+      "lat": 28.61,
+      "lng": 77.3,
+      "address": "Mayur Vihar, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 16,
+      "name": "Demo Pharmacy 16",
+      "lat": 28.65,
+      "lng": 77.16,
+      "address": "Patel Nagar, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 17,
+      "name": "Demo Pharmacy 17",
+      "lat": 28.56,
+      "lng": 77.21,
+      "address": "Green Park, Delhi (sample)",
+      "source_type": "demo"
+    },
+    {
+      "id": 18,
+      "name": "Demo Pharmacy 18",
+      "lat": 28.57,
+      "lng": 77.23,
+      "address": "Defence Colony, Delhi (sample)",
+      "source_type": "demo"
+    }
+  ],
+  "offers": [
+    {
+      "medicine_id": 1,
+      "pharmacy_id": 6,
+      "price": 23,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 1,
+      "pharmacy_id": 13,
+      "price": 27,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 1,
+      "pharmacy_id": 2,
+      "price": 31,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 2,
+      "pharmacy_id": 11,
+      "price": 26,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 2,
+      "pharmacy_id": 18,
+      "price": 30,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 2,
+      "pharmacy_id": 7,
+      "price": 34,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 3,
+      "pharmacy_id": 16,
+      "price": 29,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 3,
+      "pharmacy_id": 5,
+      "price": 33,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 3,
+      "pharmacy_id": 12,
+      "price": 37,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 4,
+      "pharmacy_id": 3,
+      "price": 32,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 4,
+      "pharmacy_id": 10,
+      "price": 36,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 4,
+      "pharmacy_id": 17,
+      "price": 40,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 5,
+      "pharmacy_id": 8,
+      "price": 35,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 5,
+      "pharmacy_id": 15,
+      "price": 39,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 5,
+      "pharmacy_id": 4,
+      "price": 43,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 6,
+      "pharmacy_id": 13,
+      "price": 38,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 6,
+      "pharmacy_id": 2,
+      "price": 42,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 6,
+      "pharmacy_id": 9,
+      "price": 46,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 7,
+      "pharmacy_id": 18,
+      "price": 41,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 7,
+      "pharmacy_id": 7,
+      "price": 45,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 7,
+      "pharmacy_id": 14,
+      "price": 49,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 8,
+      "pharmacy_id": 5,
+      "price": 44,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 8,
+      "pharmacy_id": 12,
+      "price": 48,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 8,
+      "pharmacy_id": 1,
+      "price": 52,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 9,
+      "pharmacy_id": 10,
+      "price": 47,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 9,
+      "pharmacy_id": 17,
+      "price": 51,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 9,
+      "pharmacy_id": 6,
+      "price": 55,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 10,
+      "pharmacy_id": 15,
+      "price": 50,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 10,
+      "pharmacy_id": 4,
+      "price": 54,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 10,
+      "pharmacy_id": 11,
+      "price": 58,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 11,
+      "pharmacy_id": 2,
+      "price": 53,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 11,
+      "pharmacy_id": 9,
+      "price": 57,
+      "in_stock": 1,
+      "source_type": "demo"
+    },
+    {
+      "medicine_id": 11,
+      "pharmacy_id": 16,
+      "price": 61,
+      "in_stock": 1,
+      "source_type": "demo"
+    }
+  ]
+}

@@ -184,7 +184,7 @@ export default function NearbyMap({ centerLat, centerLng, pharmacies }: Props) {
                     ₹{pharm.price}
                   </span>
                   {pharm.in_stock ? (
-                    <span className="stock-label stock-in">In Stock</span>
+                    <span className="stock-label stock-in">{pharm.source_type === 'demo' ? 'Demo' : 'In Stock'}</span>
                   ) : (
                     <span className="stock-label stock-out">Out</span>
                   )}
@@ -289,7 +289,7 @@ export default function NearbyMap({ centerLat, centerLng, pharmacies }: Props) {
                     </div>
                   )}
 
-                  <a
+                  {pharm.source_type !== 'demo' && <a
                     className="gmap-popup-directions"
                     href={`https://www.google.com/maps/dir/?api=1&destination=${pharm.lat},${pharm.lng}`}
                     target="_blank"
@@ -297,7 +297,8 @@ export default function NearbyMap({ centerLat, centerLng, pharmacies }: Props) {
                   >
                     <Navigation size={13} />
                     Get Directions
-                  </a>
+                  </a>}
+
                 </div>
               </Popup>
             </Marker>

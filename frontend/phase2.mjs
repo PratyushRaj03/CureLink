@@ -7,7 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
 
-const baseline = '500dd6e0f650ef775f02f670cde010a842401ded';
+const baseline = '2514e0bf70c1f90c005f25158c29492c17cb9118';
 const temp = mkdtempSync(path.join(os.tmpdir(), 'curelink-e2e-'));
 const api = 'http://127.0.0.1:43821';
 const start = performance.now();

@@ -6,7 +6,7 @@ import type {
   OnlinePlatformLink,
   Pharmacy,
 } from '../types';
-import { buildApiUrl } from '../api';
+import { buildApiUrl, readApi } from '../api';
 
 interface Props {
   medicine: Medicine;
@@ -52,7 +52,7 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
       );
 
       try {
-        const res = await fetch(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+        const res = await readApi(url, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         if (!res.ok) throw new Error('Fetch failed');
         const data = (await res.json()) as MedicinePriceComparisonResponse;
         if (!cancelled) {
@@ -115,7 +115,7 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
       {!isLoading && sortedPrices.length > 0 && (
         <div className="comparison-local-grid">
           <div className="comparison-section-label">
-            <MapPin size={14} /> Nearby Pharmacies
+            <MapPin size={14} /> {sortedPrices.some(p => p.source_type === 'demo') ? 'Simulated prices' : 'Nearby Pharmacies'}
           </div>
           <div className="comparison-table">
             <div className="comparison-table-header">
@@ -130,18 +130,15 @@ export default function ComparisonPanel({ medicine, userLat, userLng }: Props) {
                 className={`comparison-table-row ${idx === 0 ? 'best-price' : ''}`}
               >
                 <div className="comparison-pharmacy-info">
-                  <strong>{pharmacy.name}{pharmacy.medicine_id !== medicine.id && ` · ${pharmacy.product_name}`}</strong>
-                  {idx === 0 && <span className="best-badge">Best Price</span>}
-                  {pharmacy.source_type === 'demo' && (
-                    <span className="best-badge">Simulated</span>
-                  )}
+                  <strong>{pharmacy.source_type === 'demo' ? `Demo #${pharmacy.id}` : pharmacy.name}{pharmacy.medicine_id !== medicine.id && ` · ${pharmacy.product_name}`}</strong>
+                  {idx === 0 && pharmacy.source_type !== 'demo' && <span className="best-badge">Best Price</span>}
                 </div>
                 <span className="comparison-distance">{pharmacy.distance == null ? '—' : `${pharmacy.distance.toFixed(1)} km`}</span>
                 <span className="comparison-price">₹{pharmacy.price}
                   {pharmacy.unit_price != null && ` (₹${pharmacy.unit_price.toFixed(2)}/${pharmacy.package_unit})`}</span>
                 <span className={`comparison-stock ${pharmacy.in_stock ? 'in-stock' : 'out-stock'}`}>
                   {pharmacy.in_stock ? (
-                    <><Package size={12} /> In Stock</>
+                    <><Package size={12} /> {pharmacy.source_type === 'demo' ? 'Demo' : 'In Stock'}</>
                   ) : (
                     <><Clock size={12} /> Out</>
                   )}

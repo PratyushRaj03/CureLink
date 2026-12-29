@@ -1,100 +1,36 @@
-# 🏥 CureLink Med Platform
+# CureLink Med
 
-**v2.0.0-rc.1 · Local demonstration only**
+[Open the demo](https://curelink-pratyushraj03.vercel.app) · [Read-only catalogue](https://curelink-data-pratyushraj03.vercel.app/catalogue.json) · [v2.0.0-rc.1](https://github.com/PratyushRaj03/CureLink/releases/tag/v2.0.0-rc.1)
 
-Search a sample medicine catalogue and explore simulated pharmacy locations. There is no verified live stock feed, clinical validation or public OCR service in this candidate. Never upload patient data. The historical hosted demo is a separate deployment.
+**Demonstration only.** All stores, prices and availability are simulated. No live pharmacy inventory, medical guidance, prescription service or clinical validation. Public uploads are disabled.
 
-[Release notes](docs/RELEASE.md) · [Verification](docs/TESTING.md) · [Staging and rollback](docs/DEPLOYMENT.md) · [Privacy](docs/SECURITY_AND_PRIVACY.md)
+Try searching for **Dolo**. Select the result to display three sample stores. Open **Compare Prices** to see ₹23, ₹27 and ₹31. **Brufen** demonstrates an unknown price. Searches run in the browser against a fixed JSON catalogue.
 
-Original UI by [arpitt-jain](https://github.com/arpitt-jain/CureLink) at 500dd6e. Phase 1 and 2 engineering by Pratyush Raj Srivastava. Existing Git history and v1.0.0 remain intact.
+![Desktop demo](docs/demo/1366-home.png)
 
-## 🛠️ Technology Stack
+[Desktop comparison](docs/demo/1366-comparison.png) · [Mobile comparison](docs/demo/390-comparison.png) · [Disabled uploads](docs/demo/390-upload.png)
 
-**Frontend**
-- **Framework:** React 19 & Vite
-- **Styling:** Vanilla CSS (Modern Variables, Flexbox/Grid, IntersectionObserver Animations)
-- **Mapping:** React-Leaflet (`leaflet`)
-- **Icons:** Lucide React
+## Run locally
 
-**Backend**
-- **Server Environment:** Node.js (Express 5.x)
-- **Database:** `better-sqlite3`
-- **Machine Learning / File Parsing:** Tesseract.js (OCR), PDF-Parse, Multer (Memory Storage)
-- **Execution Engine:** TSX (TypeScript runtime engine)
+Use Node.js 22.20 and npm. From the repository root run the following.
 
-## 📦 Getting Started
-
-### Prerequisites
-Use Node.js 22.20.0 and npm as tested. Install Chrome for browser tests.
-
-### 1. Installation
-
-Clone this repository to your local machine:
-```bash
-git clone --branch feature/curelink-v2-core https://github.com/PratyushRaj03/CureLink.git
-cd CureLink
+```sh
+npm ci --prefix frontend
+npm ci --prefix backend
+npm run build --prefix frontend
+npm test --prefix backend
+npm run typecheck --prefix backend
+npm run lint --prefix frontend
 ```
 
-Install backend dependencies:
-```bash
-cd backend
-npm ci
-```
+For local development, start `npm run dev --prefix backend` and `npm run dev --prefix frontend` in separate terminals. Open http://127.0.0.1:5173. Development uses the local SQLite API with no verified offers. The published static build uses a different, read-only demo catalogue. Production CORS allows only the canonical hosted frontend. The [workflow](docs/CURELINK_V2_WORKFLOW.md) explains verification and release packaging.
 
-Install frontend dependencies:
-```bash
-cd ../frontend
-npm ci
-```
+## Project documentation
 
-### 2. Environment Variables
+- [Architecture](docs/ARCHITECTURE.md) and [data provenance](docs/DATA_PROVENANCE.md)
+- [Tests](docs/TESTING.md), [privacy](docs/SECURITY_AND_PRIVACY.md) and [deployment](docs/DEPLOYMENT.md)
+- [Release notes](docs/RELEASE.md) and [portfolio](docs/PORTFOLIO.md)
 
-In the `backend` folder, duplicate `.env.example` as `.env`:
-```bash
-cp .env.example .env
-```
-Set the backend port, database path and browser origins in `backend/.env`. Copy `frontend/.env.example` to `frontend/.env` for a custom API URL. Run the following commands from the project root in separate terminals.
+## Attribution
 
-### 3. Running the Platform
-
-**Starting the Backend Data Engine**
-The backend scripts automatically initialize the SQLite DB and map the CSV dataset upon first run.
-
-```bash
-cd backend
-npm run dev
-# The backend will be accessible locally on http://127.0.0.1:4000
-```
-
-**Starting the Frontend Client**
-In an additional terminal, navigate to the frontend directory:
-
-```bash
-cd frontend
-npm run dev
-# The frontend will be accessible locally on http://localhost:5173
-```
-
-## 📂 Architecture Overview
-
-```yaml
-CureLink/
-├── backend/
-│   ├── db/
-│   │   ├── importCSV.ts    # 250K+ row Medicine data enrichment tool
-│   │   ├── pharmacy.db     # SQLite generated DB
-│   │   └── setup.ts        # Automated Schema & Seed logic
-│   ├── routes/
-│   │   └── api.ts          # Core REST API utilizing Haversine spatial math
-│   └── server.ts           # Express Application Entry
-└── frontend/
-    └── src/
-        ├── components/     # ComparisonPanel, NearbyMap, PrescriptionResults, OCRUpload 
-        ├── App.tsx         # Main Landing Entry with scroll-reveal logic
-        ├── index.css       # Core Design Tokens
-        └── types.ts        # Comprehensive TS Interfaces
-```
-
-## 🛡️ License
-
-This project is licensed under the ISC License.
+Originally published by [arpitt-jain](https://github.com/arpitt-jain/CureLink/tree/500dd6e0f650ef775f02f670cde010a842401ded). Standalone v2 engineering and deployment by Pratyush Raj Srivastava. This repository retains filtered source history and author attribution. See the [ISC license](LICENSE) and [third-party notices](frontend/demo-public/THIRD_PARTY_NOTICES.txt). Map data © OpenStreetMap contributors and © CARTO. Provider names and marks belong to their respective owners. No affiliation is implied.

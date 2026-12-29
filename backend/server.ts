@@ -15,7 +15,9 @@ import { terminateOcrWorkers } from './services/ocrWorker';
 
 // Enrich medicines with CSV data (descriptions, side effects)
 try {
-  console.log('CSV enrichment', importCSVMedicines());
+  if (process.env.CURELINK_APPROVED_CSV) {
+    console.log('CSV enrichment', importCSVMedicines({ csvPath: process.env.CURELINK_APPROVED_CSV }));
+  }
 } catch (e) {
   console.warn('CSV import skipped:', (e as Error).message);
 }

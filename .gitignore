@@ -31,3 +31,16 @@ pnpm-debug.log*
 *.db.restore-*/
 *.restoring
 /release-artifacts/
+
+# Local-only data and tools
+*.traineddata
+*.csv
+*.sqlite*
+*.db*
+*.pem
+*.key
+*.zip
+.vercel/
+.agent/
+.agents/
+.gsd/

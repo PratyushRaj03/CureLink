@@ -1,6 +1,9 @@
 # Changelog
 
-## v2.0.0-rc.1 (unpublished demonstration candidate)
+## v2.0.0-rc.1 (standalone demonstration prerelease)
+
+- Published independent static sites with simulated price comparison and no upload service.
+- Preserved contributor credit and filtered source history. Archived the original v1 showcase separately.
 
 - Added v4 migration and recovery drills, reviewed-only price comparisons and bounded OCR.
 - Restricted uploads to opt-in local synthetic tests and required confirmation for every candidate.

@@ -1,27 +1,21 @@
-# Local demonstration and rollback
+# Independent demonstration hosting
 
-Use Node 22.20, npm and Chrome. From the repository root run the following commands in PowerShell.
+Both projects are on the owner's Vercel Hobby team. Static deployments were uploaded directly. Git pushes run CI and do not automatically deploy. No historical host is a dependency.
 
-```powershell
-npm ci --prefix backend
-npm ci --prefix frontend
-Push-Location frontend
-$env:CHECK_ASSETS='1'
-node phase2.mjs
-Pop-Location
-```
+| Project | Contents |
+|---|---|
+| [curelink-pratyushraj03](https://curelink-pratyushraj03.vercel.app) | Only frontend/dist and frontend/vercel.json |
+| [curelink-data-pratyushraj03](https://curelink-data-pratyushraj03.vercel.app) | Only demo-api/index.html, catalogue.json and vercel.json |
 
-This automated staging environment uses a new temporary SQLite file, synthetic uploads, ports 43821–43823 and the original local Git baseline. Remove CHECK_ASSETS for offline comparison. The test stops the servers and prints its screenshot directory. For a source ZIP without Git history use the README startup commands. Leave uploads disabled. The optional catalogue CSV is excluded from the source ZIP pending redistribution review. Run from the repository for CSV benchmarks.
+The data site has no write routes, server-side database or prescription function. Hobby quotas apply and service continuity is not guaranteed. Deployments replace immutable files. No persistent storage or paid resources are used. The demo deliberately does not offer real inventory, real pharmacy routing or live OCR.
 
-## Hosting observations
+## Configuration and rollback
 
-The historical Vercel page returned 200 with the CureLink Med title. No matching project was listed in the connected Vercel team. Render search timed out at 28 seconds then returned 200 with wildcard CORS. Dashboard access required sign-in. Neither hostname establishes which SHA is deployed. No live load tests or uploads were sent. The historical demo must not be used with patient data. Hosting owners should disable any exposed prescription route pending review.
+The frontend's production data origin is pinned in frontend/src/api.ts. Only local development reads VITE_API_BASE_URL. No project secrets are required. Leave both synthetic OCR flags off. The API allows browser reads from the canonical frontend origin only. Alternate aliases and localhost may fail CORS. The frontend CSP limits API connections, Google Fonts and CARTO images. HTTPS, HSTS, frame denial, nosniff, restricted permissions and no-referrer headers are configured.
 
-[Render free service storage](https://render.com/docs/free) is ephemeral and cannot attach a persistent disk. Local SQLite cannot establish durability on that tier. Actual plan, mounts, proxy, access rules, logging and restart behaviour were not verified. No infrastructure was purchased. Production is blocked.
+Deploy the data files first, then the verified frontend build. Use only the two project IDs recorded below. Do not include source folders, .env files or machine state. Verify domain, response headers and file hashes and repeat browser tests. If verification fails, restore the previous known-good static deployment in each affected project and repeat the tests. For the first release with no good prior version, take the affected site offline until verified. Never point to an old provider.
 
-## Owner-operated rollback
+- Data project `prj_434q9IoebEg2etsMEYRpz54EIbgi`
+- Frontend project `prj_lUBts3AUX12IEVxAgkrzwsIsbAKT`
 
-1. Stop traffic and writers, disable uploads, and record both deployment IDs, Git revisions and configuration references. Preserve a validated pre-change snapshot outside the service filesystem.
-2. Restore the previous owner-approved frontend and API revisions together with their original compatible configuration. Keep traffic closed. Never roll an older binary over an incompatible schema.
-3. For SQLite, follow [offline recovery](PHASE2.md). An interrupted swap leaves DATABASE_PATH.restoring containing the stage directory. Inspect the candidate, previous file and any sidecars. Preserve all files together. Only after confirming no restore is running and securing a valid snapshot, move the marker into the recovery directory and rerun db:restore from that snapshot. A stale marker intentionally blocks startup.
-4. Verify integrity, schema, reference rows, denied uploads, exact allowed origins and inventory exclusions. Restart and compare again. Keep traffic closed if any gate fails. Only owners can authorize reopening.
+Local SQLite restore procedures are in [Phase 2 operations](PHASE2.md). They do not apply to the hosted demo.

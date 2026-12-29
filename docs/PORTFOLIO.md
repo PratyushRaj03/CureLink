@@ -1,11 +1,11 @@
-# CureLink Med · Demonstration release candidate
+# CureLink Med · Independent web demonstration
 
-I extended [arpitt-jain’s original frontend](https://github.com/arpitt-jain/CureLink) with safer prescription review and a recoverable SQLite catalogue. The key decision was to show an unknown price when the data could not support a comparison. Cross-product offers need explicit review, and a user must confirm each OCR suggestion before taking action.
+[Live demo](https://curelink-pratyushraj03.vercel.app) · [Source](https://github.com/PratyushRaj03/CureLink) · [Sample API](https://curelink-data-pratyushraj03.vercel.app/catalogue.json)
 
-I tested a simulated interruption halfway through database replacement, then restored a saved record and checked it after two restarts. A 75-second local exercise ran 240 image extractions alongside 185 API requests. The varied synthetic set exposed 18 additional candidates, which is why prescription processing remains confined to local tests.
+I extended [arpitt-jain’s original interface](https://github.com/arpitt-jain/CureLink) with cancellable search, explicit prescription review and recoverable SQLite storage. For the public demo, I separated hosting into two static projects. The browser calculates distances and filters a fixed sample catalogue without sending search terms or coordinates to the data service.
 
-**Tools** · React, TypeScript, Express, SQLite, Tesseract.js, Playwright and GitHub Actions.
+The public site demonstrates 18 sample pharmacy locations, price comparisons and unknown-price handling. I tested the desktop and mobile experience in Chrome. Clinical use, verified inventory and public uploads are outside this demonstration.
 
-[Engineering evidence](TESTING.md) · [Original desktop screenshot](screenshots/1366-home-base.png) · [Candidate mobile screenshot](screenshots/390-home-new.png) · [Draft pull request](https://github.com/PratyushRaj03/CureLink/pull/1)
+[Desktop](demo/1366-home.png) · [Mobile comparison](demo/390-comparison.png) · [Verification](TESTING.md)
 
-This is a software demonstration. It does not establish clinical accuracy, live pharmacy inventory, user adoption or savings.
+React, TypeScript, Leaflet, Vite, Vercel, Playwright, GitHub Actions. Local development also uses Express, SQLite and Tesseract.js.
