@@ -1,0 +1,10 @@
+CureLink v2.0.0-rc.1 — sanitized demonstration source
+Archive: CureLink-v2.0.0-rc.1-43de3bc2a87a.zip
+Size: 1,523,580 bytes
+SHA-256: d79f99f377cdbc5f0bf8a36806a4eb7f9cc6e1d3be8f2842f98d60a2d7224238
+Download: https://github.com/PratyushRaj03/CureLink/releases/download/v2.0.0-rc.1/CureLink-v2.0.0-rc.1-43de3bc2a87a.zip
+
+Published checksum sidecar: CureLink-v2.0.0-rc.1-43de3bc2a87a.zip.sha256
+Sidecar size: 104 bytes
+Sidecar SHA-256: 121cdbcd162e247431f5d0c9fab60e9ad679ce0e145dc07b15075c8b2e7a0a26
+Download: https://github.com/PratyushRaj03/CureLink/releases/download/v2.0.0-rc.1/CureLink-v2.0.0-rc.1-43de3bc2a87a.zip.sha256

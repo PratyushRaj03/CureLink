@@ -1,2 +1,0 @@
-# Preserve verbatim notices from distributed dependencies.
-frontend/demo-public/THIRD_PARTY_NOTICES.txt -text -whitespace
